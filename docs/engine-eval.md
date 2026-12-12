@@ -407,14 +407,14 @@ mode:
 
 ## Scaling the network output
 
-`nnue_scaled_value` takes the network's single value, weights it by how far it
-agrees with the material balance (`simple_eval`), scales the result by total
-material, then damps for the halfmove clock.
+`nnue_scaled_value` takes the network's single value, scales it by total material,
+then damps for the halfmove clock. Upstream dropped the material-correlation term
+that weighted the value against the material balance with `88337401b`.
 
 The trap in it is the order of truncations, which is easy to "clean up" into a
-different number: **every divide truncates, one term at a time.** The two
-normalisations, the alignment and the blend term are separate divides, and folding
-any two into one moves the node count. Widths are upstream's:
+different number: **every divide truncates, one term at a time.** The material
+term and the clock damping are separate divides, and folding them into one moves
+the node count. Widths are upstream's:
 `int` throughout except the material product, which upstream widens to `i64`, and
 the FEN parser's 2^15 cap on rule50 is what keeps the clock product inside `int`.
 Golden is upstream `evaluate.cpp`.
