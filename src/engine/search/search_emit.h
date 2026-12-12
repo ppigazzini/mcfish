@@ -20,9 +20,11 @@
 // Emit one info line per MultiPV line at DEPTH.
 void search_emit_pv(SearchCtx *ctx, int depth);
 
-// Emit "info depth 0 score ..." + "bestmove (none)" for a checkmated or
-// stalemated root.
+// Emit "info depth 0 score ..." for a checkmated or stalemated root.
 void search_emit_no_moves(const Position *pos);
+
+// Emit "bestmove (none)", the move a root with no legal move reports.
+void search_emit_bestmove_none(void);
 
 // Emit "bestmove X[ ponder Y]" from BEST's PV.
 void search_emit_bestmove(const Position *pos, const RootMove *best);

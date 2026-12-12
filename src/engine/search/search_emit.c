@@ -176,6 +176,11 @@ void search_emit_no_moves(const Position *pos) {
     char line[128];
     uci_format_info_no_moves(0, sbuf, line, sizeof line);
     emit(line);
+}
+
+void search_emit_bestmove_none(void) {
+    if (OutputIsQuiet())
+        return;
     emit("bestmove (none)");
 }
 

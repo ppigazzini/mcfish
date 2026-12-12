@@ -307,6 +307,7 @@ typedef struct {
     size_t threads;
     int limit_depth;      // limits->depth, read by the vote gate in the job
     bool unbounded;       // infinite/ponder: has no self-termination, so `quit` must stop it
+    bool infinite;        // limits->infinite, read by the no-legal-move job's wait
     SearchResult result;  // published by the job, read after search_wait
     AtomicBool running;
 } SearchSession;
@@ -415,6 +416,18 @@ static void run_main_search(void *unused) {
     atomic_bool_store(&Session.running, false);
 }
 
+// Wait on worker 0 for `stop` or `ponderhit` at a root with no legal move, then report
+// it. The job reads only the session, as run_main_search does.
+static void run_no_moves_wait(void *unused) {
+    (void) unused;
+
+    while (!atomic_load_explicit(Session.w->ctx.stop, memory_order_relaxed)
+           && (atomic_bool_load(&Session.sm->ponder) || Session.infinite)) { }
+    search_emit_bestmove_none();
+
+    atomic_bool_store(&Session.running, false);
+}
+
 // Set a search up on the UCI thread and hand it off to worker 0's OS thread, then
 // return. The synchronous callers (bench, the tests) reach this through search_go,
 // which waits; the UCI `go` command reaches it directly and returns to the read loop.
@@ -501,6 +514,20 @@ void search_go_start(Position *pos, const SearchLimits *limits) {
         search_tm_init(ctx, &sm->tm, &sm->original_time_adjust);
         Session.result.score = board_has_checkers(pos) ? mated_in(0) : VALUE_DRAW;
         search_emit_no_moves(pos);
+
+        // A pondering or infinite search waits for `stop` or `ponderhit` before
+        // reporting, even with nothing to search (search.cpp:220, upstream 8ba621c88).
+        // Wait on worker 0, as a search does, so this thread returns to read them.
+        if (limits->ponder || limits->infinite) {
+            Session.w = w;
+            Session.sm = sm;
+            Session.unbounded = true;
+            Session.infinite = limits->infinite;
+            atomic_bool_store(&Session.running, true);
+            WorkerSet.run_main(WorkerSet.ctx, run_no_moves_wait, nullptr);
+            return;
+        }
+        search_emit_bestmove_none();
         return;
     }
 
