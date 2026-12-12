@@ -685,8 +685,10 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
                    : ss->in_check               ? mated_in(ss->ply)
                                                 : VALUE_DRAW;
     } else if (best_move != MOVE_NONE) {
+        // Update one ply deeper when the static eval did not foresee the best value.
         search_update_all_stats(ctx, pos, ss, best_move, (Square) prev_sq, quiets_searched,
-                                n_quiets, captures_searched, n_captures, depth, tt_move);
+                                n_quiets, captures_searched, n_captures,
+                                depth + (!ss->in_check && ss->static_eval <= best_value), tt_move);
         if (!pv_node)
             tt_move_history_update(h, tt_move_history_match_bonus(best_move == tt_move));
     } else if (!prior_capture && prev_sq != (int) SQ_NONE) {
