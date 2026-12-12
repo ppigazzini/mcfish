@@ -167,8 +167,7 @@ __attribute__((always_inline)) static inline Value qsearch_node_impl(
 
             // Step 6. Prune.
             if (!value_is_loss(best_value)) {
-                if (!gc && (int) move_to(move) != prev_sq && !value_is_loss(futility_base)
-                    && move_type(move) != PROMOTION) {
+                if (!gc && (int) move_to(move) != prev_sq && !value_is_loss(futility_base)) {
                     if (move_count > 2)
                         continue;
                     const int futility_value =
