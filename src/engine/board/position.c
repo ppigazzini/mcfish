@@ -789,7 +789,7 @@ void pos_do_move(Position *pos,
     new_st->previous = pos->st;
     pos->st = new_st;
     new_st->rule50++;
-    new_st->plies_from_null++;
+    new_st->rep_window++;
     pos->game_ply++;
 
     Piece captured = (mt == EN_PASSANT) ? make_piece(them, PAWN) : piece_on(pos, to);
@@ -845,6 +845,7 @@ void pos_do_move(Position *pos,
         new_st->material_key ^=
           Zobrist_psq[captured][8 + pos->piece_count[captured] - (mt != EN_PASSANT ? 1 : 0)];
         new_st->rule50 = 0;
+        new_st->rep_window = 0;
 
         // A captured non-pawn leaves its side's material sum (position.cpp:895); a
         // pawn/en-passant victim never contributed to it.
@@ -879,6 +880,7 @@ void pos_do_move(Position *pos,
 
     if (type_of_piece(pc) == PAWN) {
         new_st->rule50 = 0;
+        new_st->rep_window = 0;
 
         // Set the ep square only when the capture is actually LEGAL, not merely
         // geometrically available. A pawn that stands to take en passant can still be pinned
@@ -994,8 +996,7 @@ void pos_do_move(Position *pos,
     // move, beyond which no position can recur. Mirrors position.cpp:1046. The
     // placement test makes a key collision unable to fake one (position.cpp:1098).
     new_st->repetition = 0;
-    const int end =
-      new_st->rule50 < new_st->plies_from_null ? new_st->rule50 : new_st->plies_from_null;
+    const int end = new_st->rep_window;
     if (end >= 4) {
         const StateInfo *stp = new_st->previous->previous;
         for (int i = 4; i <= end; i += 2) {
@@ -1110,14 +1111,14 @@ void pos_do_null_move(Position *pos, StateInfo *new_st, DirtyPiece *dp, DirtyThr
         new_st->ep_square = SQ_NONE;
     }
     // Do NOT touch rule50. Upstream's do_null_move (position.cpp) resets
-    // pliesFromNull to 0 and leaves rule50 unchanged; a null move is not a real
+    // repWindow to 0 and leaves rule50 unchanged; a null move is not a real
     // ply for the fifty-move counter. Incrementing it here inflates the counter
     // for the whole subtree
     // below the null and compounds with every null on the path, which feeds the
     // rule50 > 99 draw test, the eval's rule50 damping and is_shuffling -- so
     // subtrees get declared drawn early, worst in the low-material positions
     // where null-move pruning fires most.
-    new_st->plies_from_null = 0;
+    new_st->rep_window = 0;
     new_st->captured_piece = NO_PIECE;
 
     // Carry the parent's checkers, as upstream's whole-StateInfo memcpy does

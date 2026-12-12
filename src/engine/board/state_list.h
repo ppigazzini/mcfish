@@ -11,7 +11,7 @@
 // construction.
 //
 // The list starts non-empty: one zeroed root. `state_list_reset` returns it to
-// exactly that. A root with `plies_from_null == 0` is what bounds every backward
+// exactly that. A root with `rep_window == 0` is what bounds every backward
 // walk in `repetition.c`, so a root that is not zeroed is a read off the end of
 // the chain.
 //

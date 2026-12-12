@@ -267,7 +267,7 @@ The split is the core design decision on this page:
   two scratch NNUE delta slots described under *Threat deltas* below.
 - **`StateInfo`** holds what a move cannot cheaply recompute on the way back: the
   Zobrist `key`, the four auxiliary keys, `repetition`, `rule50`,
-  `plies_from_null`, `ep_square`, `castling_rights`, `captured_piece`, the
+  `rep_window`, `ep_square`, `castling_rights`, `captured_piece`, the
   derived `checkers` / `blockers` / `pinners` sets, the packed `piece_placement`
   the repetition tests compare beside the key, and a `previous` pointer.
 
@@ -638,11 +638,14 @@ captures with it; see [engine-search.md](engine-search.md).
 of them recomputes anything: they read `StateInfo::repetition` — which
 `pos_do_move` writes — and walk the `previous` chain.
 
-The chain must therefore be live for `min(rule50, plies_from_null)` plies back,
-which is exactly what a root `StateInfo` with `plies_from_null == 0` guarantees.
-Every walk dereferences `previous` unguarded on that basis, as upstream does. A
-position set mid-game from FEN has a truncated chain, and it is the
-`plies_from_null` bound — not a null check — that keeps the walk inside it.
+The chain must therefore be live for `rep_window` plies back — the plies since
+the last capture, pawn move or null move, which is `min(rule50, plies since the
+null)` kept as one field — and a root `StateInfo` with `rep_window == 0`
+guarantees exactly that. Every walk dereferences `previous` unguarded on that
+basis, as upstream does. A position set mid-game from FEN has a truncated chain,
+and it is the `rep_window` bound — not a null check — that keeps the walk inside
+it. Upstream clamps it at `MAX_HIST - 1` for its 512-slot ring; the chain here has
+no capacity to clamp to.
 
 `pos_is_draw(pos, ply)` is the query the live search calls: the fifty-move rule
 plus repetition, where `ply` bounds the "inside the current search line" window in

@@ -5,10 +5,9 @@
 // StateInfo, the ply distance back to the previous occurrence of the same key —
 // negative when that occurrence was itself a repetition, zero when the position is
 // new. Nothing here recomputes that; the queries only read it and walk the
-// StateInfo chain. So the chain must be live for `min(rule50, plies_from_null)`
-// plies back, which is exactly what a root StateInfo with plies_from_null == 0
-// guarantees. Every walk here dereferences `previous` unguarded on that basis, as
-// upstream does.
+// StateInfo chain. So the chain must be live for `rep_window` plies back, which is
+// exactly what a root StateInfo with rep_window == 0 guarantees. Every walk here
+// dereferences `previous` unguarded on that basis, as upstream does.
 //
 // Golden: `Stockfish/src/position.cpp:1526` (is_draw / is_repetition /
 // has_repeated / upcoming_repetition) and `Stockfish/src/position.cpp`

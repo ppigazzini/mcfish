@@ -23,7 +23,7 @@ void pv_update(PVMoves *pv, Move move, const PVMoves *child) {
 bool is_shuffling(const Position *pos, const Stack *ss, Move move) {
     if (search_capture_stage(pos, move) || pos->st->rule50 < 10)
         return false;
-    if (pos->st->plies_from_null < 6 || ss->ply < 20)
+    if (pos->st->rep_window < 6 || ss->ply < 20)
         return false;
 
     const Stack *const ss2 = ss - 2;

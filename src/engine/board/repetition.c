@@ -98,9 +98,7 @@ static void swap_nibble(uint8_t placement[static 32], Square s1, Square s2) {
 }
 
 bool pos_upcoming_repetition(const Position *pos, int ply) {
-    const int rule50 = pos->st->rule50;
-    const int plies_from_null = pos->st->plies_from_null;
-    const int end = rule50 < plies_from_null ? rule50 : plies_from_null;
+    const int end = pos->st->rep_window;
     if (end < 3)
         return false;
 
@@ -168,9 +166,7 @@ bool pos_is_repetition(const Position *pos, int ply) {
 
 bool pos_has_repeated(const Position *pos) {
     const StateInfo *stc = pos->st;
-    const int rule50 = pos->st->rule50;
-    const int plies_from_null = pos->st->plies_from_null;
-    int end = rule50 < plies_from_null ? rule50 : plies_from_null;
+    int end = pos->st->rep_window;
 
     while (end >= 4) {
         if (state_repetition(stc) != 0)

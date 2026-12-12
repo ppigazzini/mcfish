@@ -45,7 +45,11 @@ typedef struct StateInfo {
     // Upstream: StateInfo::nonPawnMaterial (position.cpp:895,981).
     Value non_pawn_material[COLOR_NB];
     int rule50;  // halfmove clock, in plies
-    int plies_from_null;
+    // Plies back to the last capture, pawn move or null move: exactly the window a
+    // repetition can lie in, so min(rule50, plies since the null) read once
+    // (position.h: repWindow). Unclamped, unlike upstream's MAX_HIST - 1: the walk
+    // here follows `previous` to the root rather than indexing a 512-slot ring.
+    int rep_window;
     Square ep_square;  // SQ_NONE when no en-passant capture is available
     uint8_t castling_rights;
 
