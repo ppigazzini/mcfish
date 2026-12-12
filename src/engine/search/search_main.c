@@ -536,7 +536,8 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
         new_depth += extension;
 
         if (ss->tt_pv)
-            r -= lmr_ttpv_reduction(pv_node, tt_value > alpha, tt_depth >= depth, cut_node);
+            r -= lmr_ttpv_reduction(pv_node, value_is_valid(tt_value) && tt_value > alpha,
+                                    tt_depth >= depth, cut_node);
         r += 697;
         r -= move_count * 65;
         r -= lmr_corr_reduction(correction_value);
