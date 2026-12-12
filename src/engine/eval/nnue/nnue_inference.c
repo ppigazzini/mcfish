@@ -12,7 +12,7 @@
 static_assert((int) NNUE_AFFINE_NNZ_WORD_COUNT == (int) NNUE_NNZ_WORD_COUNT,
               "the affine and the transform must agree on the NNZ bitset width");
 
-enum { OUTPUT_SCALE = 16, CACHE_LINE_SIZE = 64 };
+enum { CACHE_LINE_SIZE = 64 };
 
 // Bridge the inference layer to weight storage. nnue_weight_storage.c owns the bytes and
 // hands them out untyped (nnue_layer_ptr); inference wants them typed. The cast is sound
@@ -67,10 +67,10 @@ propagate_bucket(size_t bucket, const uint8_t *transformed, const NnueNnzBitset 
     nnue_affine_1(false, fc2_out, fc2_b, fc2_w, concat, 128, *nnz);
 
     // fwdOut = fc_2_out[0] + (fc_0_out[FC_0_OUTPUTS-2] - fc_0_out[FC_0_OUTPUTS-1]), scaled
-    // by 600 * OutputScale / (HiddenOneVal * (1 << WeightScaleBits) * 2) = 9600 / 16384.
-    // Widened to int64 for the multiply, then truncated toward zero.
+    // by 600 / (HiddenOneVal * (1 << WeightScaleBits) * 2) = 600 / 16384, so that 1.0 is
+    // 600. Widened to int64 for the multiply, then truncated toward zero.
     const int64_t fwd_sum = (int64_t) fc2_out[0] + ((int64_t) fc0_out[30] - (int64_t) fc0_out[31]);
-    return (int32_t) (fwd_sum * (600 * 16) / (128 * 64 * 2));
+    return (int32_t) (fwd_sum * 600 / (128 * 64 * 2));
 }
 
 static size_t piece_count_of(const Position *pos) {
@@ -126,7 +126,7 @@ Value nnue_inference_evaluate(const Position *pos,
 
     const size_t bucket = bucket_of(pos);
     transform(pos, stack, cache, transformed, &nnz);
-    return (Value) (propagate_bucket(bucket, transformed, &nnz) / OUTPUT_SCALE);
+    return (Value) propagate_bucket(bucket, transformed, &nnz);
 }
 
 NnueTraceOutput nnue_inference_trace_evaluate(const Position *pos,
@@ -141,7 +141,7 @@ NnueTraceOutput nnue_inference_trace_evaluate(const Position *pos,
 
     transform(pos, stack, cache, transformed, &nnz);
     for (size_t bucket = 0; bucket < output.layer_stacks; bucket++)
-        output.positional[bucket] = propagate_bucket(bucket, transformed, &nnz) / OUTPUT_SCALE;
+        output.positional[bucket] = propagate_bucket(bucket, transformed, &nnz);
 
     return output;
 }

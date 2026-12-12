@@ -28,8 +28,7 @@ typedef uint8_t TransformedFeatureType;
 #define NNUE_VERSION 0x6A448AFAu
 
 enum {
-    // Constants used in evaluation value calculation (nnue_common.h:67-70).
-    NNUE_OUTPUT_SCALE = 16,
+    // Constants used in evaluation value calculation (nnue_common.h:68-70).
     NNUE_WEIGHT_SCALE_BITS = 6,
     NNUE_FT_MAX_VAL = 255,
     NNUE_HIDDEN_ONE_VAL = 128,
