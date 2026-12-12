@@ -719,9 +719,9 @@ shortening the run — nothing else in the tree reads that table.
 The only instrument that reaches the interrupted-search path. A `stop` inside a
 running search ends it wherever the clock got to — the final info line's node count
 moved 443388 → 460932 between two runs of one binary — so no byte-golden can hold it.
-**LOCAL**, ~6s.
+**LOCAL**, ~40s.
 
-It drives a real interrupted search and asserts eleven invariants. Five are the shapes a
+It drives a real interrupted search and asserts fifteen invariants. Five are the shapes a
 GUI sends: a stopped search returns exactly one **legal** bestmove and leaves an
 engine that still answers `isready`; a `stop` with no search running answers nothing;
 `quit` mid-search exits; and the same `stop` and `quit` again in the ZERO-WAIT shape —
@@ -748,3 +748,13 @@ zero means absent everywhere below the parse — being stoppable, and a CRITICAL
 raised mid-search exiting rather than hanging on a join, with `SyzygyPath` set so the
 workers may be inside a probe. None of the three changes an answer; each one stops
 there being an answer, which is why the deadline is the whole assertion.
+
+Three more hold the WAIT a pondering or infinite search owes the GUI: on a stalemate
+under `go infinite` and under `go ponder`, and on a forced mate whose depth loop
+reaches its cap in milliseconds, the bestmove must not come before `stop` or
+`ponderhit`. An `isready` sent in between is answered at once, so the order of its
+`readyok` and the bestmove is the whole assertion. The last is upstream's own: a `stop`
+piped with its `go` at MultiPV 218, so the first iteration is still running when it
+lands, must leave no info line with an empty `pv`. Upstream's suite added the
+stalemate pair and the `pv` case with their fixes (`22586d22a`); the forced mate is
+this tree's, and every one of the four was red before this sweep's three fixes.

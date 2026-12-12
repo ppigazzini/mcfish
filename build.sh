@@ -2296,8 +2296,69 @@ do_async_check() {
       "$([[ -n $tbopt ]] && echo ' (tablebases loaded)' || echo ' (no tablebases -- NARROWED)')"
   fi
 
+  # THE WAIT A PONDERING OR INFINITE SEARCH OWES THE GUI. UCI forbids either to report
+  # before `stop` or `ponderhit`, however little there was to search. An `isready`
+  # sent while it should still be waiting is answered at once, so its `readyok` must
+  # come out BEFORE the bestmove: a bestmove first is the search reporting early.
+  # Upstream's suite added the two no-legal-move cases with its fix (22586d22a); the
+  # forced mate is this tree's own -- a depth loop that runs to its cap in
+  # milliseconds, then reported without the wait (1fcf5e23).
+  #   11. `go infinite` on a stalemate waits for `stop`.
+  #   12. `go ponder` on a stalemate waits for `ponderhit`.
+  #   13. `go infinite` on a forced mate waits for `stop`.
+  local wcase label fen gomode release want
+  for wcase in \
+      "stalemate, go infinite|7k/5Q2/6K1/8/8/8/8/8 b - - 0 1|infinite|stop|(none)" \
+      "stalemate, go ponder|7k/5Q2/6K1/8/8/8/8/8 b - - 0 1|ponder|ponderhit|(none)" \
+      "mate in one, go infinite|6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1|infinite|stop|a1a8"; do
+    IFS='|' read -r label fen gomode release want <<< "$wcase"
+    rc=0
+    out=$({ printf 'position fen %s\ngo %s\n' "$fen" "$gomode"; sleep 2
+            printf 'isready\n'; sleep 1
+            printf '%s\n' "$release"; sleep 1
+            printf 'quit\n'; sleep 1; } \
+          | ( cd "$ROOT/$RESOURCES_DIR" && timeout 30 "$ROOT/$BIN" ) 2>&1) || rc=$?
+    n=$(grep -cE '^bestmove ' <<< "$out" || true)
+    bm=$(grep -E '^bestmove ' <<< "$out" | head -1 | awk '{print $2}' || true)
+    if [[ $rc -eq 124 ]]; then
+      red "  $label: the engine never answered -- a hang"; fails=$((fails + 1))
+    elif [[ $n -ne 1 ]]; then
+      red "  $label: expected exactly one bestmove, got $n"; fails=$((fails + 1))
+    elif [[ $(grep -m1 -E '^(readyok|bestmove )' <<< "$out") != readyok ]]; then
+      red "  $label: bestmove came before $release"; fails=$((fails + 1))
+    elif [[ $bm != "$want" ]]; then
+      red "  $label: bestmove '$bm', expected '$want'"; fails=$((fails + 1))
+    else
+      printf '  \033[32mok\033[0m    %s holds its bestmove until %s\n' "$label" "$release"
+    fi
+  done
+
+  # 14. A `stop` piped with the `go` it interrupts, at MultiPV 218, so the first
+  #     iteration is still searching every root move when it lands (upstream's
+  #     22586d22a). Every info line must end its `pv` with a move: an iteration cut
+  #     short reports the root moves it had not reached on the line each one carried
+  #     in, and before 2231074b that line was empty.
+  out=$(printf 'setoption name MultiPV value 218\nposition fen %s\ngo infinite\nstop\n' \
+          'r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 10' \
+        | ( cd "$ROOT/$RESOURCES_DIR" && timeout 30 "$ROOT/$BIN" ) 2>&1 || true)
+  n=$(grep -cE '^bestmove ' <<< "$out" || true)
+  local emptypv
+  emptypv=$(grep -cE '^info .* pv *$' <<< "$out" || true)
+  if [[ $n -ne 1 ]]; then
+    red "  immediate stop at MultiPV 218: expected exactly one bestmove, got $n"
+    fails=$((fails + 1))
+  elif [[ $emptypv -ne 0 ]]; then
+    red "  immediate stop at MultiPV 218: $emptypv info line(s) end with an empty pv"
+    fails=$((fails + 1))
+  elif ! grep -qE '^info .* pv [a-h]' <<< "$out"; then
+    red "  immediate stop at MultiPV 218: no info line carried a pv -- nothing was checked"
+    fails=$((fails + 1))
+  else
+    printf '  \033[32mok\033[0m    an immediate stop at MultiPV 218 leaves no info line with an empty pv\n'
+  fi
+
   [[ $fails -eq 0 ]] || { red "async-check: $fails invariant(s) broken"; return 1; }
-  green "async-check: 11 of 11 invariants hold on the interrupted-search path"
+  green "async-check: 15 of 15 invariants hold on the interrupted-search path"
 }
 
 do_fixture_coverage() {
