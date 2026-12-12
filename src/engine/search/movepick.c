@@ -12,6 +12,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #ifdef __AVX512F__
     #include <immintrin.h>
@@ -241,6 +242,73 @@ static void move_sorter_write(const MoveSorter *s, ExtMove *moves, size_t count)
         _mm512_mask_storeu_epi64(moves + offset, (__mmask8) ((1u << store_count) - 1u), ext);
     }
 }
+#elif defined(__GNUC__) && defined(__SSE2__)
+    #define MOVE_SORTER_RANKED 1
+// Sort up to 32 qualifying moves by rank below AVX-512, as upstream's generic-vector
+// MoveSorter does (movepick.cpp, upstream 88fe5abc3): gather the moves at or above the
+// limit with a branchless filter, then write each to the slot its rank names. A move's
+// rank counts the moves scoring above it, plus the earlier ones scoring the same, so ties
+// keep their order and the result is the insertion sort's.
+enum { MOVE_SORTER_MAX = 32 };
+
+    #ifdef __AVX2__
+typedef int SortVec __attribute__((vector_size(32)));
+    #else
+typedef int SortVec __attribute__((vector_size(16)));
+    #endif
+enum { SORT_LANES = (int) (sizeof(SortVec) / sizeof(int)) };
+
+typedef struct {
+    int values[MOVE_SORTER_MAX];
+    ExtMove moves[MOVE_SORTER_MAX];
+} MoveSorter;
+
+static inline void move_sorter_clear(MoveSorter *s) {
+    for (int i = 0; i < MOVE_SORTER_MAX; ++i)
+        s->values[i] = INT32_MIN;
+}
+
+[[gnu::always_inline]] static inline void
+move_sorter_write_ranked(const MoveSorter *s, ExtMove *dst, int n, const int chunks) {
+    SortVec vals[MOVE_SORTER_MAX / SORT_LANES];
+    SortVec index[MOVE_SORTER_MAX / SORT_LANES];
+
+    for (int k = 0; k < chunks; ++k) {
+        memcpy(&vals[k], s->values + k * SORT_LANES, sizeof(SortVec));
+        for (int l = 0; l < SORT_LANES; ++l)
+            index[k][l] = k * SORT_LANES + l;
+    }
+
+    for (int i = 0; i < n; ++i) {
+        const int v = s->values[i];
+        SortVec above = { 0 };
+
+        assert(v > INT32_MIN);
+        for (int k = 0; k < chunks; ++k)
+            above -= (SortVec) (vals[k] > v + (SortVec) (index[k] < i));
+
+        int rank = 0;
+        for (int l = 0; l < SORT_LANES; ++l)
+            rank += above[l];
+
+        dst[rank] = s->moves[i];
+    }
+}
+
+static void move_sorter_write(MoveSorter *s, ExtMove *dst, size_t count) {
+    assert(count <= MOVE_SORTER_MAX);
+
+    // The filter wrote one rejected value past the kept ones.
+    if (count < MOVE_SORTER_MAX)
+        s->values[count] = INT32_MIN;
+
+    if (count <= 8)
+        move_sorter_write_ranked(s, dst, (int) count, 8 / SORT_LANES);
+    else if (count <= 16)
+        move_sorter_write_ranked(s, dst, (int) count, 16 / SORT_LANES);
+    else
+        move_sorter_write_ranked(s, dst, (int) count, 32 / SORT_LANES);
+}
 #endif
 
 // Sort every entry into descending order. Two of the three call sites pass a limit
@@ -300,6 +368,21 @@ static void partial_insertion_sort(ExtMove *entries, size_t count, int limit) {
             move_sorter_insert(&sorter, entries[scan]);
             entries[scan] = entries[sorted_end++];
         }
+    }
+    move_sorter_write(&sorter, entries, sorted_end);
+#elif defined(MOVE_SORTER_RANKED)
+    MoveSorter sorter;
+    move_sorter_clear(&sorter);
+    for (; scan < count && sorted_end < (size_t) MOVE_SORTER_MAX; ++scan) {
+        const bool keep = entries[scan].value >= limit;
+
+        sorter.values[sorted_end] = entries[scan].value;
+        sorter.moves[sorted_end] = entries[scan];
+
+        // A kept move's slot takes the entry at the sorted end; a rejected one keeps its
+        // own, without a branch.
+        entries[scan] = entries[scan + ((sorted_end - scan) & -(size_t) keep)];
+        sorted_end += keep;
     }
     move_sorter_write(&sorter, entries, sorted_end);
 #endif

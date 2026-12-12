@@ -342,11 +342,15 @@ difference between the two call sites is part of the shape. The array is borrowe
 it must outlive the picker; ASan catches a caller that builds it in an inner scope.
 
 **At avx512 and above the leading run is sorted in vector registers** — the arm is gated on `__AVX512F__` — as upstream's
-`MoveSorter` does (`movepick.cpp:66`, gated on `USE_AVX512`). Values and moves live in
+`MoveSorter` does (`movepick.cpp:50`, gated on `USE_AVX512`). Values and moves live in
 *separate* 512-bit registers so an insertion is one masked expand each, and the
 reassembly permutes across the pair to rebuild the 8-byte `ExtMove`s; up to sixteen
-moves are ordered with no data-dependent branching. The scalar insertion sort then
-finishes the tail. The order must match the scalar order **exactly** — one swap
+moves are ordered with no data-dependent branching. **Below avx512 the quiet sort ranks
+instead** (`movepick.cpp:91`, gated on `USE_SSE2`): a branchless filter gathers up to
+thirty-two moves at or above the limit, and each is written to the slot its rank names,
+counted in generic vector compares with earlier equal scores ranked above it, so ties
+keep their order. `sort_all` keeps the plain insertion sort there. The scalar insertion
+sort then finishes the tail. The order must match the scalar order **exactly** — one swap
 different changes the move loop and therefore the tree, which is what `signature` and
 `arch-determinism` gate.
 
