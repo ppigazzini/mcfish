@@ -173,8 +173,8 @@ static size_t score_list(const MovePicker *mp, int kind, ExtMove *out) {
 }
 
 // Sort the entries whose value is at least LIMIT to the front, in descending
-// order, leaving the rest where they are. Entry 0 is the initial sorted head and
-// is never tested against LIMIT, exactly as upstream's partial_insertion_sort.
+// order, leaving the rest where they are. Entry 0 is tested against LIMIT like any
+// other, as upstream's partial_insertion_sort has since acfa0bb74.
 #ifdef __AVX512F__
 // Sort the first up-to-16 qualifying moves in two 512-bit registers, as upstream's
 // MoveSorter does (movepick.cpp:54). Values and moves live in SEPARATE registers so
@@ -205,16 +205,23 @@ static MoveSorter move_sorter_init(ExtMove first) {
     return s;
 }
 
+// An empty sorter: every lane sorts below any real move.
+static MoveSorter move_sorter_empty(void) {
+    return (MoveSorter) { .sorted_values = _mm512_set1_epi32(INT32_MIN),
+                          .sorted_moves = _mm512_setzero_si512() };
+}
+
 static void move_sorter_insert(MoveSorter *s, ExtMove m) {
     __m512i move, value;
     splat_extmove(m, &move, &value);
 
-    // Mask of every element except the insertion point.
-    const __mmask16 expand =
-      _kadd_mask16(_mm512_cmplt_epi32_mask(s->sorted_values, value), (__mmask16) -1);
+    const __mmask16 below = _mm512_cmplt_epi32_mask(s->sorted_values, value);
 
-    s->sorted_values = _mm512_mask_expand_epi32(value, expand, s->sorted_values);
-    s->sorted_moves = _mm512_mask_expand_epi32(move, expand, s->sorted_moves);
+    // min picks the new score at the insertion point and the previous lane's score after it.
+    const __m512i predecessors = _mm512_alignr_epi32(s->sorted_values, value, 15);
+    s->sorted_values = _mm512_mask_min_epi32(s->sorted_values, below, value, predecessors);
+    s->sorted_moves =
+      _mm512_mask_expand_epi32(move, _kadd_mask16(below, (__mmask16) -1), s->sorted_moves);
 }
 
 static void move_sorter_write(const MoveSorter *s, ExtMove *moves, size_t count) {
@@ -280,30 +287,29 @@ static void partial_insertion_sort(ExtMove *entries, size_t count, int limit) {
         return;
 
     size_t sorted_end = 0;
-    size_t scan = 1;
+    size_t scan = 0;
 
 #ifdef __AVX512F__
     // Vector pass over the leading run, then the scalar loop finishes the tail --
-    // upstream's shape at movepick.cpp:103.
-    MoveSorter sorter = move_sorter_init(entries[0]);
+    // upstream's shape at movepick.cpp:95.
+    MoveSorter sorter = move_sorter_empty();
     for (; scan < count; ++scan) {
         if (entries[scan].value >= limit) {
-            if (sorted_end + 1 >= (size_t) MOVE_SORTER_MAX)  // sorter full
+            if (sorted_end >= (size_t) MOVE_SORTER_MAX)  // sorter full
                 break;
             move_sorter_insert(&sorter, entries[scan]);
-            entries[scan] = entries[++sorted_end];
+            entries[scan] = entries[sorted_end++];
         }
     }
-    move_sorter_write(&sorter, entries, sorted_end + 1);
+    move_sorter_write(&sorter, entries, sorted_end);
 #endif
 
     for (; scan < count; ++scan) {
         if (entries[scan].value >= limit) {
             const ExtMove current = entries[scan];
-            ++sorted_end;
             entries[scan] = entries[sorted_end];
 
-            size_t insert_at = sorted_end;
+            size_t insert_at = sorted_end++;
             while (insert_at != 0 && entries[insert_at - 1].value < current.value) {
                 entries[insert_at] = entries[insert_at - 1];
                 --insert_at;
