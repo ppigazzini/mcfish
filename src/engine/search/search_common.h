@@ -253,8 +253,8 @@ static inline void search_do_move(
     // Preload the three continuation-correction pages the child reads while the make below
     // runs (search.cpp:666). The child indexes them by the piece standing on `to` AFTER
     // the move, so for a castling or a promotion this hint lands on a line nobody reads;
-    // like the TT hint above it changes no value. Upstream guards the three on a null
-    // stack because its do_move takes one; all three callers here pass a live frame.
+    // like the TT hint above it changes no value. Every caller passes a live frame, as
+    // upstream's Stack& says.
     const size_t corr_idx = (size_t) moved_pc * SQUARE_NB + (size_t) to;
     __builtin_prefetch(&(ss - 1)->continuation_correction_history[corr_idx], 0, 3);
     __builtin_prefetch(&(ss - 3)->continuation_correction_history[corr_idx], 0, 3);
