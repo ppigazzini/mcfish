@@ -337,6 +337,9 @@ static RootMove *root_moves_create_ranked(const RankedRootMove *items, size_t co
         rm->tb_rank = items[i].tb_rank;
         rm->tb_score = items[i].tb_score;
         root_pv_set_line(&rm->pv, items[i].raw_move, nullptr, 0);
+        // Seed the previous line with the move too: a stop before the first iteration
+        // reports previous_pv, which must not be empty (upstream 7924889cb).
+        root_pv_set_line(&rm->previous_pv, items[i].raw_move, nullptr, 0);
     }
     return elems;
 }
