@@ -30,6 +30,8 @@ chess960-bench	src/engine/board/position.c	src/shell/bench_positions.c	UCI_Chess
 chess960-fen-shredder	src/engine/board/fen.c	tools/cases/fenstream.uci	w HEhe
 castling-standard	src/engine/board/movegen.c	tools/perft.table	r3k2r/p1ppqpb1
 castling-uci-move	src/engine/board/uci_move.c	tests/test_main.c	e1g1 is castling
+castling-rights-dropped	src/engine/board/position.c	tools/cases/transcript/castling.uci	4K3/R6R w KQ
+castling-rights-invalid	src/engine/board/position.c	tools/cases/transcript/castling_invalid.uci	w KQkx
 en-passant	src/engine/board/movegen.c	tools/perft.table	8/2p5/3p4/KP5r
 under-promotion	src/engine/board/movegen.c	tools/perft.table	r3k2r/Pppp1ppp
 promotion-encoding	src/engine/board/uci_move.c	tests/test_main.c	promotions encode distinctly

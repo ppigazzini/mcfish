@@ -1,0 +1,3 @@
+# A castling token that is neither K, Q nor a file letter is a critical error, and
+# the message quotes the token as typed (8d4320f31).
+position fen rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkx - 0 1

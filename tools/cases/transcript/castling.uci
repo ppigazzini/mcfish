@@ -1,0 +1,23 @@
+# Castling rights the position cannot carry are dropped, not refused. Upstream's
+# own cases (8d4320f31): a king off its back rank, a king on the a- or h-file, a
+# rook missing from its corner, and the same two in Chess960's file letters.
+position fen 4k3/8/8/8/8/8/4K3/R6R w KQ - 0 1
+d
+position fen r6r/4k3/8/8/8/8/8/4K3 w kq - 0 1
+d
+position fen 4k3/8/8/8/8/8/8/R6K w Q - 0 1
+d
+position fen k6r/8/8/8/8/8/8/4K3 w k - 0 1
+d
+position fen 4k3/8/8/8/8/8/7R/4K3 w K - 0 1
+d
+position fen 4k3/r7/8/8/8/8/8/4K3 w q - 0 1
+d
+setoption name UCI_Chess960 value true
+position fen 4k3/8/8/8/8/8/8/4K2R w G - 0 1
+d
+position fen r3k3/8/8/8/8/8/8/4K3 w c - 0 1
+d
+setoption name UCI_Chess960 value false
+# A fifth right is a critical error, which ends the engine: keep it last.
+position fen rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkqq - 0 1
