@@ -500,12 +500,26 @@ bool iterative_deepening(SearchCtx *ctx, SearchIdState *id) {
               skill_best != MOVE_NONE ? skill_best : skill_pick_best(ctx, id, multi_pv);
             const int32_t best_score = ctx->root_moves[0].score;
             if (skill_swap_best(ctx, sel)) {
+                RootMove *const rm = &ctx->root_moves[0];
+
                 // A losing line promoted past the best one may announce a mate shorter
-                // than the best defence allows: report its score as a lower bound
-                // (search.cpp:651-652).
-                if (value_is_loss(ctx->root_moves[0].score)
-                    && ctx->root_moves[0].score < best_score)
-                    ctx->root_moves[0].inexact_lower = true;
+                // than the best defence allows: report its score as a lower bound. A
+                // pick the aborted iteration never reached reads -VALUE_INFINITE, which
+                // is a loss too, so it falls back to its previous score and line when
+                // those are a loss below the best (search.cpp:650-668, upstream
+                // ee8891730).
+                if (rm->score == -VALUE_INFINITE) {
+                    if (rm->previous_score != -VALUE_INFINITE && value_is_loss(rm->previous_score)
+                        && rm->previous_score < best_score) {
+                        rm->score = rm->uci_score = rm->previous_score;
+                        root_pv_copy(&rm->pv, &rm->previous_pv);
+                        rm->inexact_lower = true;
+                        rm->inexact_upper = false;
+                    }
+                } else if (value_is_loss(rm->score) && rm->score < best_score) {
+                    rm->inexact_lower = true;
+                    rm->inexact_upper = false;
+                }
                 uci_pv_sent = false;
             }
         }
