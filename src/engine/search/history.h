@@ -50,7 +50,7 @@ enum {
 // and reads a different value than upstream from then on. Upstream: search.cpp:680-681.
 enum : int16_t {
     CORRECTION_HISTORY_FILL = -5,
-    PAWN_HISTORY_FILL = -1338,
+    PAWN_HISTORY_FILL = -1292,
 };
 
 // Hold one entry of a SHARED history table.
@@ -426,7 +426,7 @@ static inline int16_t *capture_entry(Histories *h, Piece pc, Square to, PieceTyp
 // Call once per `ucinewgame`, on every worker.
 void history_clear(Histories *h, size_t numa_thread_idx, size_t numa_total);
 
-// Decay the main history once per search (before the ID loop): v * 729 / 1024.
+// Decay the main history once per search (before the ID loop): v * 720 / 1024.
 void history_age_main(Histories *h);
 
 // Refill the low-ply history with 102, once per search.

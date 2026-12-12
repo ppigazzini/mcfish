@@ -87,13 +87,13 @@ static void stripe(size_t n, size_t idx, size_t total, size_t *lo, size_t *hi) {
 }
 
 void history_clear(Histories *h, size_t numa_thread_idx, size_t numa_total) {
-    // Worker tables: mainHistory=-5, captureHistory=-742, ttMoveHistory=0,
+    // Worker tables: mainHistory=-5, captureHistory=-731, ttMoveHistory=-40,
     // continuationCorrectionHistory=5.
     for (size_t i = 0; i < COLOR_NB * HIST_UINT16; ++i)
         h->main_history[i] = -5;
     for (size_t i = 0; i < PIECE_NB * SQUARE_NB * HIST_PIECE_TYPE_NB; ++i)
-        h->capture_history[i] = -742;
-    h->tt_move_history = 0;
+        h->capture_history[i] = -731;
+    h->tt_move_history = -40;
     for (size_t i = 0; i < HIST_PIECETO * HIST_PIECETO; ++i)
         h->continuation_correction_history[i] = 5;
 
@@ -116,7 +116,7 @@ void history_clear(Histories *h, size_t numa_thread_idx, size_t numa_total) {
     if (numa_thread_idx == 0) {
         int16_t *const cont = (int16_t *) (void *) sh->continuation_history;
         for (size_t i = 0; i < (size_t) CONTINUATION_PAGES * HIST_PIECETO; ++i)
-            cont[i] = -586;
+            cont[i] = -553;
     }
 
     // Shared key-indexed tables, striped. Use the fill constants history.h declares --
@@ -148,13 +148,13 @@ void history_clear(Histories *h, size_t numa_thread_idx, size_t numa_total) {
 void history_age_main(Histories *h) {
     for (size_t i = 0; i < COLOR_NB * HIST_UINT16; ++i) {
         const int v = h->main_history[i];
-        h->main_history[i] = (int16_t) (v * 729 / 1024);  // upstream 3c858c19e: drop the +5
+        h->main_history[i] = (int16_t) (v * 720 / 1024);  // upstream 3c858c19e: drop the +5
     }
 }
 
 void history_fill_low_ply(Histories *h) {
     for (size_t i = 0; i < LOW_PLY_HISTORY_SIZE * HIST_UINT16; ++i)
-        h->low_ply_history[i] = 102;
+        h->low_ply_history[i] = 105;
 }
 
 void history_update_correction(Histories *h,
@@ -168,17 +168,17 @@ void history_update_correction(Histories *h,
     const StateInfo *const st = pos->st;
 
     shared_stats_update(corr_pawn_entry(h, pos, us), bonus, HIST_LIMIT_CORRECTION);
-    shared_stats_update(corr_minor_entry(h, st, us), bonus * 150 / 128, HIST_LIMIT_CORRECTION);
-    shared_stats_update(corr_nonpawn_white_entry(h, st, us), bonus * 186 / 128,
+    shared_stats_update(corr_minor_entry(h, st, us), bonus * 144 / 128, HIST_LIMIT_CORRECTION);
+    shared_stats_update(corr_nonpawn_white_entry(h, st, us), bonus * 179 / 128,
                         HIST_LIMIT_CORRECTION);
-    shared_stats_update(corr_nonpawn_black_entry(h, st, us), bonus * 186 / 128,
+    shared_stats_update(corr_nonpawn_black_entry(h, st, us), bonus * 179 / 128,
                         HIST_LIMIT_CORRECTION);
 
     if (is_ok(prev_move)) {
         const Square to = move_to(prev_move);
         const size_t idx = (size_t) piece_on(pos, to) * SQUARE_NB + (size_t) to;
-        stats_update(&cont_corr2[idx], bonus * 130 / 128, HIST_LIMIT_CORRECTION);
+        stats_update(&cont_corr2[idx], bonus * 124 / 128, HIST_LIMIT_CORRECTION);
         stats_update(&cont_corr4[idx], bonus * 70 / 128, HIST_LIMIT_CORRECTION);
-        stats_update(&cont_corr6[idx], bonus * 35 / 128, HIST_LIMIT_CORRECTION);
+        stats_update(&cont_corr6[idx], bonus * 32 / 128, HIST_LIMIT_CORRECTION);
     }
 }

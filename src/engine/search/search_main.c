@@ -192,10 +192,10 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
             && (cut_node == (tt_value >= beta) || depth > 4)) {
             if (tt_move != MOVE_NONE && tt_value >= beta) {
                 if (!tt_capture)  // upstream 73826352d
-                    search_update_quiet_histories(ctx, pos, ss, tt_move, 131 * depth);
+                    search_update_quiet_histories(ctx, pos, ss, tt_move, 142 * depth);
                 if (prev_sq != (int) SQ_NONE && ss1->move_count < 5 && !prior_capture)
                     search_update_continuation_histories(ss1, piece_on(pos, (Square) prev_sq),
-                                                         (Square) prev_sq, -2210);
+                                                         (Square) prev_sq, -2240);
             }
             if (pos->st->rule50 < 96) {
                 if (depth >= 7 && tt_move != MOVE_NONE && pos_legal(pos, tt_move)
@@ -288,13 +288,13 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
             const int diff = eval_diff(ss1->static_eval, ss->static_eval);
             stats_update(
               &h->main_history[(size_t) flip_color(us) * HIST_UINT16 + (size_t) ss1->current_move],
-              diff * 11, HIST_LIMIT_MAIN);
+              diff * 10, HIST_LIMIT_MAIN);
             if (!tt_hit && type_of_piece(piece_on(pos, (Square) prev_sq)) != PAWN
                 && move_type(ss1->current_move) != PROMOTION) {
                 const Square psq = (Square) prev_sq;
                 SharedStat *const row = pawn_history_row(h, pos->st->pawn_key);
                 shared_stats_update(&row[(size_t) piece_on(pos, psq) * SQUARE_NB + (size_t) psq],
-                                    diff * 13, HIST_LIMIT_PAWN);
+                                    diff * 14, HIST_LIMIT_PAWN);
             }
         }
 
@@ -318,7 +318,7 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
             && ss->static_eval + 50 * ss->prior_nmp_fail_high
                  >= null_move_threshold(beta, depth, improving)
             && excluded_move == MOVE_NONE && pos_non_pawn_material(pos, us) != 0
-            && ss->ply >= ctx->nmp_min_ply && beta >= -2000) {
+            && ss->ply >= ctx->nmp_min_ply && beta >= -2028) {
             int r = null_move_reduction(depth, ss->static_eval, beta, ss->ply) - ctx->odd_thread;
             r -= (int) seek_mate * r / 2;
             // Touch no accumulator for a null move: mark the stack move as null and
@@ -445,9 +445,9 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
         int r = reduction_of(ctx->reductions, depth, move_count, improving);
         // Decrease the reduction for PV nodes.
         if (pv_node)
-            r -= 512;
+            r -= 532;
         if (ss->tt_pv)
-            r += 929;
+            r += 958;
 
         // Step 15. Prune at shallow depth.
         if (!root_node && pos_non_pawn_material(pos, us) != 0 && !value_is_loss(best_value)) {
@@ -470,9 +470,12 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
                     continue;
             } else if (!ss->follow_pv || !pv_node) {
                 int history =
-                  cont_val(cont_hist[0], moved_piece, to) + cont_val(cont_hist[1], moved_piece, to)
-                  + shared_stat_load(&pawn_history_row(
-                    h, pos->st->pawn_key)[(size_t) moved_piece * SQUARE_NB + (size_t) to]);
+                  (961 * cont_val(cont_hist[0], moved_piece, to)
+                   + 923 * cont_val(cont_hist[1], moved_piece, to)
+                   + 1012
+                       * shared_stat_load(&pawn_history_row(
+                         h, pos->st->pawn_key)[(size_t) moved_piece * SQUARE_NB + (size_t) to]))
+                  / 1024;
                 if (history < history_prune_threshold(depth))
                     continue;
                 history +=
@@ -538,19 +541,19 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
         if (ss->tt_pv)
             r -= lmr_ttpv_reduction(pv_node, value_is_valid(tt_value) && tt_value > alpha,
                                     tt_depth >= depth, cut_node);
-        r += 697;
-        r -= move_count * 65;
+        r += 696;
+        r -= move_count * 70;
         r -= lmr_corr_reduction(correction_value);
         if (cut_node)
-            r += 4026 + 933 * (int) (tt_move == MOVE_NONE);
+            r += 4267 + 1031 * (int) (tt_move == MOVE_NONE);
         if ((ss + 1)->cutoff_cnt > 1) {
-            r += 264 + 1095 * (int) ((ss + 1)->cutoff_cnt > 2) + 1138 * (int) all_node;
+            r += 257 + 1061 * (int) ((ss + 1)->cutoff_cnt > 2) + 1154 * (int) all_node;
         } else if (move == tt_move) {
             // upstream 924d29d3c: simplify the first-picked-move (ttMove) reduction.
-            r -= 2179;
+            r -= 1909;
         }
         if (tt_capture)
-            r += 1079;
+            r += 1057;
 
         if (capture) {
             const Piece cap_pc = captured_piece(pos);
@@ -594,18 +597,18 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
               (Value) -search_node_nonpv(ctx, pos, ss + 1, (Value) - (alpha + 1), -alpha, d, true);
             ss->reduction = 0;
             if (value > alpha) {
-                const bool do_deeper = d < new_depth && value > best_value + 53;
+                const bool do_deeper = d < new_depth && value > best_value + 58;
                 const bool do_shallower = value < best_value + 8;
                 new_depth += (int) do_deeper - (int) do_shallower;
                 if (new_depth > d)
                     value = (Value) -search_node_nonpv(ctx, pos, ss + 1, (Value) - (alpha + 1),
                                                        -alpha, new_depth, !cut_node);
-                search_update_continuation_histories(ss, moved_piece, to, 1334);
+                search_update_continuation_histories(ss, moved_piece, to, 1305);
             }
         } else if (!pv_node || move_count > 1) {
             if (tt_move == MOVE_NONE)
-                r += 1127;
-            const int d = new_depth - (int) (r > 5234) - (int) (r > 5487 && new_depth > 2);
+                r += 1244;
+            const int d = new_depth - (int) (r > 5114) - (int) (r > 5309 && new_depth > 2);
             value = (Value) -search_node_nonpv(ctx, pos, ss + 1, (Value) - (alpha + 1), -alpha, d,
                                                !cut_node);
         }
@@ -682,9 +685,9 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
     } else if (!prior_capture && prev_sq != (int) SQ_NONE) {
         const Square psq = (Square) prev_sq;
         const int bonus_scale =
-          prior_bonus_scale(ss1->stat_score, depth, ss1->move_count > 9,
-                            !ss->in_check && best_value <= ss->static_eval - 106,
-                            !ss1->in_check && best_value <= -ss1->static_eval - 68);
+          prior_bonus_scale(ss1->stat_score, depth, ss1->move_count > 8,
+                            !ss->in_check && best_value <= ss->static_eval - 111,
+                            !ss1->in_check && best_value <= -ss1->static_eval - 64);
         const int scaled_bonus = prior_scaled_bonus_base(depth) * bonus_scale;
         const Piece prev_pc = piece_on(pos, psq);
 
@@ -703,7 +706,7 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
         // same function, and the shorter one costs the sse41 bench instructions.
         const Square psq = (Square) prev_sq;
         stats_update(capture_entry(h, piece_on(pos, psq), psq, type_of_piece(captured_piece(pos))),
-                     892, HIST_LIMIT_CAPTURE);
+                     847, HIST_LIMIT_CAPTURE);
     }
 
     if (pv_node)

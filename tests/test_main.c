@@ -1704,14 +1704,14 @@ static void test_nnue_pair_changed_both(void) {
 static void test_search_step_margins(void) {
     banner("search step margins");
 
-    // R = 7 + depth / 3 + clamp((staticEval - beta) / 256, 0, ply / 2). Ply 20 caps
+    // R = 7 + depth / 3 + clamp((staticEval - beta) / 261, 0, ply / 2). Ply 20 caps
     // the excess at 10, out of the way of the first five cases.
     CHECK(null_move_reduction(9, 0, 0, 20) == 10, "base R at depth 9, got %d",
           null_move_reduction(9, 0, 0, 20));
-    CHECK(null_move_reduction(9, 255, 0, 20) == 10, "an excess under 256 adds nothing, got %d",
-          null_move_reduction(9, 255, 0, 20));
-    CHECK(null_move_reduction(9, 256, 0, 20) == 11, "256 above beta adds one, got %d",
-          null_move_reduction(9, 256, 0, 20));
+    CHECK(null_move_reduction(9, 260, 0, 20) == 10, "an excess under 261 adds nothing, got %d",
+          null_move_reduction(9, 260, 0, 20));
+    CHECK(null_move_reduction(9, 261, 0, 20) == 11, "261 above beta adds one, got %d",
+          null_move_reduction(9, 261, 0, 20));
     CHECK(null_move_reduction(9, 700, 100, 20) == 12, "the excess is measured from beta, got %d",
           null_move_reduction(9, 700, 100, 20));
     // The guard on beta lets the null move run below the static eval, where the
@@ -1723,13 +1723,14 @@ static void test_search_step_margins(void) {
     CHECK(null_move_reduction(9, 5000, 0, 7) == 13, "ply 7 caps the excess at 3, got %d",
           null_move_reduction(9, 5000, 0, 7));
 
-    // clamp(delta * 664 / 1024, +/- CORRECTION_HISTORY_LIMIT / 4).
+    // 1098 * clamp(delta * 704 / 1024, +/- CORRECTION_HISTORY_LIMIT / 4) / 1024: the
+    // clamp bounds the body, and the scale applies after it.
     CHECK(multicut_correction_bonus(0) == 0, "no delta, no bonus");
-    CHECK(multicut_correction_bonus(64) == 64 * 664 / 1024, "the unclamped body, got %d",
-          multicut_correction_bonus(64));
-    CHECK(multicut_correction_bonus(30000) == CORRECTION_HISTORY_LIMIT / 4,
+    CHECK(multicut_correction_bonus(64) == 1098 * (64 * 704 / 1024) / 1024,
+          "the unclamped body, got %d", multicut_correction_bonus(64));
+    CHECK(multicut_correction_bonus(30000) == 1098 * (CORRECTION_HISTORY_LIMIT / 4) / 1024,
           "clamped above at a quarter of the limit, got %d", multicut_correction_bonus(30000));
-    CHECK(multicut_correction_bonus(-30000) == -CORRECTION_HISTORY_LIMIT / 4,
+    CHECK(multicut_correction_bonus(-30000) == 1098 * (-CORRECTION_HISTORY_LIMIT / 4) / 1024,
           "clamped below at a quarter of the limit, got %d", multicut_correction_bonus(-30000));
 }
 

@@ -154,7 +154,7 @@ int tt_move_history_depth_bonus(int depth);
 int tt_move_history_match_bonus(bool best_is_tt);
 
 int prior_bonus_scale(
-  int prev_stat_score, int depth, bool prev_movecount_gt9, bool cond_a, bool cond_b);
+  int prev_stat_score, int depth, bool prev_movecount_gt8, bool cond_a, bool cond_b);
 int prior_scaled_bonus_base(int depth);
 int prior_conthist_scale(int scaled_bonus);
 int prior_mainhist_scale(int scaled_bonus);
