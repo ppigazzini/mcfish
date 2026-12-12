@@ -231,15 +231,17 @@ static uint8_t state_blocks_before(const NnueAccumulatorStack *stack, size_t ind
     return state_bytes_const(PSQ_FEATURE, index, stack)[PSQ_BLOCKS_OFFSET];
 }
 
-// Walk down to the newest slot that is either already computed or forces a refresh
-// (upstream find_last_usable_accumulator). Only the PSQ condition is consulted: a threat
-// refresh is a king move across the centre, a subset of a PSQ refresh. Every slot the
-// walk passes must have been entered in the live BLOCK: a ply that keeps the block keeps
-// it for the slot below too, so judging each against the live block judges it against
-// the block after it.
-[[maybe_unused]] static size_t
-find_last_usable(const NnueAccumulatorStack *stack, uint8_t perspective, unsigned block) {
-    for (size_t current = stack_size(stack) - 1; current > 0; current--) {
+// Walk down from slot IDX to the newest slot that is either already computed or forces a
+// refresh (upstream find_last_usable_accumulator). Only the PSQ condition is consulted: a
+// threat refresh is a king move across the centre, a subset of a PSQ refresh. Every slot
+// the walk passes must have been entered in BLOCK, the block after slot IDX: a ply that
+// keeps the block keeps it for the slot below too, so judging each against BLOCK judges
+// it against the block after it.
+[[maybe_unused]] static size_t find_last_usable(const NnueAccumulatorStack *stack,
+                                                uint8_t perspective,
+                                                unsigned block,
+                                                size_t idx) {
+    for (size_t current = idx; current > 0; current--) {
         if (state_computed(stack, PSQ_FEATURE, current, perspective)) {
             return current;
         }
@@ -843,64 +845,102 @@ static void apply_combined_both(NnueAccumulatorStack *stack,
     }
 }
 
-// Bound the hybrid king-move step by piece count, upstream's MIN_PC_COUNT_HYBRID
+// Bound the hybrid step by piece count, upstream's MIN_PC_COUNT_HYBRID
 // (nnue_accumulator.cpp). Below it a position carries few enough threat/pair features
-// that summing them from scratch beats reconstructing the source king's cached PSQ
+// that summing them from scratch beats reconstructing the old entry's cached PSQ
 // accumulation.
 enum { MIN_PC_COUNT_HYBRID = 15 };
 
-// Take a king move incrementally — a port of upstream's update_accumulator_hybrid.
-//
-// A king move rebuckets every PSQ index, so before this the whole accumulation had
-// to be rebuilt from the refresh cache and the full active threat/pair set. But the
-// threat and pair features only change orientation when the king crosses the centre
-// FILE, so when it stays on its half their accumulation carries over from the previous
-// ply and only this ply's own threat delta applies. What remains is to swap the PSQ
-// half of the accumulation from the source king's bucket to the destination's, which
-// the two finny cache entries give:
-//
-//   target = computed - <source-bucket PSQ> + <destination-bucket PSQ>
-//
-// Both halves come from a cache entry plus that entry's diff against the board it
-// should describe. The destination's is the live board; the source's is the position
-// BEFORE the move, which is reconstructed here by undoing the move on a copy of the
-// piece array -- the only board this file builds rather than reads.
-static void update_accumulator_hybrid(uint8_t perspective,
-                                      NnueAccumulatorStack *stack,
-                                      const Position *pos,
-                                      const NnueFeatureTransformer *ft,
-                                      NnueRefreshCache *cache) {
-    const size_t target_index = stack_size(stack) - 1;
-    const size_t computed_index = target_index - 1;
-    const NnueDirtyPiece diff = psq_diff_at(state_bytes_const(PSQ_FEATURE, target_index, stack));
-    const uint8_t old_ksq = diff.from;
-    const uint8_t new_ksq = diff.to;
-
-    assert(state_computed(stack, PSQ_FEATURE, computed_index, perspective));
-    assert(!state_computed(stack, PSQ_FEATURE, target_index, perspective));
-    assert(old_ksq != new_ksq);
-
-    // Undo the move on a copy of the piece array. A capture put the king on the
-    // captured piece's square, so that square reverts to the captured piece and the
-    // occupancy is unchanged; a quiet move empties it.
-    uint8_t prev_board[SQUARE_NB];
-    memcpy(prev_board, pos->board, SQUARE_NB);
-    uint64_t prev_occupancy = pos->by_type[ALL_PIECES];
-    if (diff.remove_sq != NNUE_SQ_NONE) {
-        assert(diff.remove_sq == new_ksq);
-        prev_board[new_ksq] = diff.remove_pc;
-    } else {
-        prev_board[new_ksq] = NO_PIECE;
-        prev_occupancy &= ~(1ULL << new_ksq);
+// Take a piece off the board copy PIECES/PIECE_BB the way the ply DIFF put it on, and put
+// back what it took off -- upstream's undo_dirty_piece. Clear both landing squares before
+// restoring anything, so a castling whose rook lands where the king stood comes back right.
+static void undo_dirty_piece(NnueDirtyPiece diff, uint8_t *pieces, uint64_t *piece_bb) {
+    if (diff.to != NNUE_SQ_NONE) {
+        pieces[diff.to] = NO_PIECE;
+        *piece_bb &= ~(1ULL << diff.to);
     }
-    prev_board[old_ksq] = diff.pc;
-    prev_occupancy |= 1ULL << old_ksq;
+    if (diff.add_sq != NNUE_SQ_NONE) {
+        pieces[diff.add_sq] = NO_PIECE;
+        *piece_bb &= ~(1ULL << diff.add_sq);
+    }
+    if (diff.remove_sq != NNUE_SQ_NONE) {
+        pieces[diff.remove_sq] = diff.remove_pc;
+        *piece_bb |= 1ULL << diff.remove_sq;
+    }
+    pieces[diff.from] = diff.pc;
+    *piece_bb |= 1ULL << diff.from;
+}
 
-    // The move left PERSPECTIVE's block unchanged (hybrid_applicable), so both entries are
-    // read under the live block.
-    const unsigned block = nnue_k32h3_block_of(nnue_blocks(pos), perspective);
-    unsigned char *const old_entry = cache_entry(cache, block, old_ksq, perspective);
-    unsigned char *const new_entry = cache_entry(cache, block, new_ksq, perspective);
+// Compute slot IDX, the newest slot that forces PERSPECTIVE a refresh, from the slot below
+// it instead of from the board -- a port of upstream's try_hybrid_update. Report whether it
+// did; the caller then walks forward from IDX as from any computed slot.
+//
+// A refresh at IDX is a king move or a K32H3 block change, and either rebuckets every PSQ
+// index. But the threat and pair features only change orientation when the king crosses
+// the centre FILE, so while it stays on its half their accumulation carries over from slot
+// IDX - 1 and only this ply's own threat delta applies. What remains is to swap the PSQ
+// half from the old king square and block to the new ones, which two finny cache entries
+// give:
+//
+//   target = computed - <old-entry PSQ> + <new-entry PSQ> + <this ply's threat delta>
+//
+// Each entry is first brought up to date against the board it should describe, and
+// stored, so a sibling move or a move back finds it ready. The new entry's board is the
+// one after ply IDX, the live board with every later ply undone on a copy; the old
+// entry's is the one before it. A slot IDX - 1 that is not computed is first walked
+// forward under the old king square and block, from the newest usable slot below it.
+static bool try_hybrid_update(uint8_t perspective,
+                              NnueAccumulatorStack *stack,
+                              const Position *pos,
+                              const NnueFeatureTransformer *ft,
+                              NnueRefreshCache *cache,
+                              size_t idx,
+                              uint8_t blocks) {
+    if (idx == 0 || stdc_count_ones(pos->by_type[ALL_PIECES]) < MIN_PC_COUNT_HYBRID)
+        return false;
+
+    const NnueDirtyPiece diff = psq_diff_at(state_bytes_const(PSQ_FEATURE, idx, stack));
+
+    // Every ply above IDX forces no refresh, so the live king square and block are the
+    // ones after ply IDX.
+    const uint8_t ksq = nnue_king_square(pos, perspective);
+    const unsigned block = nnue_k32h3_block_of(blocks, perspective);
+    const uint8_t old_ksq = diff.pc == (uint8_t) (6 + 8 * perspective) ? diff.from : ksq;
+    const unsigned old_block = nnue_k32h3_block_of(state_blocks_before(stack, idx), perspective);
+
+    // Crossing the centre file reorients the threats -- bit 2 of a square is its file's
+    // half, files E-H set -- and a ply that moved neither the king nor the block is a
+    // Chess960 castling that left the king in place.
+    if (((old_ksq ^ ksq) & 0x4) || (old_ksq == ksq && old_block == block))
+        return false;
+
+    if (!state_computed(stack, PSQ_FEATURE, idx - 1, perspective)) {
+        const size_t begin = find_last_usable(stack, perspective, old_block, idx - 1);
+        if (!state_computed(stack, PSQ_FEATURE, begin, perspective))
+            return false;
+
+        const int8_t *const old_psq_weights = psq_block_weights(ft, old_block);
+        for (size_t next = begin + 1; next < idx; next++)
+            apply_combined(stack, perspective, ft, old_ksq, old_psq_weights, next, next - 1, true);
+    }
+
+    assert(state_computed(stack, PSQ_FEATURE, idx - 1, perspective));
+    assert(!state_computed(stack, PSQ_FEATURE, idx, perspective));
+
+    // The board after ply IDX, then the one before it.
+    uint8_t pieces[SQUARE_NB];
+    memcpy(pieces, pos->board, SQUARE_NB);
+    uint64_t piece_bb = pos->by_type[ALL_PIECES];
+    for (size_t i = stack_size(stack) - 1; i > idx; --i)
+        undo_dirty_piece(psq_diff_at(state_bytes_const(PSQ_FEATURE, i, stack)), pieces, &piece_bb);
+
+    uint8_t prev_pieces[SQUARE_NB];
+    memcpy(prev_pieces, pieces, SQUARE_NB);
+    uint64_t prev_piece_bb = piece_bb;
+    undo_dirty_piece(diff, prev_pieces, &prev_piece_bb);
+
+    unsigned char *const old_entry = cache_entry(cache, old_block, old_ksq, perspective);
+    unsigned char *const new_entry = cache_entry(cache, block, ksq, perspective);
     uint64_t old_entry_bb;
     uint64_t new_entry_bb;
     memcpy(&old_entry_bb, old_entry + CACHE_ENTRY_PIECE_BB_OFFSET, sizeof old_entry_bb);
@@ -917,57 +957,40 @@ static void update_accumulator_hybrid(uint8_t perspective,
     size_t new_removed_len;
     size_t new_added_len;
     entry_diff_indices(perspective, old_ksq, cache_entry_pieces(old_entry), old_entry_bb,
-                       prev_board, prev_occupancy, old_removed, &old_removed_len, old_added,
+                       prev_pieces, prev_piece_bb, old_removed, &old_removed_len, old_added,
                        &old_added_len);
-    entry_diff_indices(perspective, new_ksq, cache_entry_pieces(new_entry), new_entry_bb,
-                       (const uint8_t *) pos->board, pos->by_type[ALL_PIECES], new_removed,
-                       &new_removed_len, new_added, &new_added_len);
+    entry_diff_indices(perspective, ksq, cache_entry_pieces(new_entry), new_entry_bb, pieces,
+                       piece_bb, new_removed, &new_removed_len, new_added, &new_added_len);
+
+    if (old_removed_len + old_added_len > 0) {
+        int16_t *const old_acc = cache_entry_accumulation(old_entry);
+        nnue_acc_apply_delta_dual(old_acc, old_acc, old_removed, old_removed_len, old_added,
+                                  old_added_len, psq_block_weights(ft, old_block));
+        memcpy(cache_entry_pieces(old_entry), prev_pieces, SQUARE_NB);
+        memcpy(old_entry + CACHE_ENTRY_PIECE_BB_OFFSET, &prev_piece_bb, sizeof prev_piece_bb);
+    }
 
     uint32_t thr_removed[NNUE_THREAT_INDEX_CAPACITY];
     uint32_t thr_added[NNUE_THREAT_INDEX_CAPACITY];
     size_t thr_removed_len;
     size_t thr_added_len;
     threat_changed_indices(
-      perspective, new_ksq, threat_diff_at(state_bytes_const(THREAT_FEATURE, target_index, stack)),
-      true, nnue_ft_threat_weights(ft), thr_removed, &thr_removed_len, thr_added, &thr_added_len);
+      perspective, ksq, threat_diff_at(state_bytes_const(THREAT_FEATURE, idx, stack)), true,
+      nnue_ft_threat_weights(ft), thr_removed, &thr_removed_len, thr_added, &thr_added_len);
 
     nnue_acc_apply_hybrid_delta(
-      state_accumulation_mut(PSQ_FEATURE, target_index, stack, perspective),
-      state_accumulation_const(PSQ_FEATURE, computed_index, stack, perspective),
+      state_accumulation_mut(PSQ_FEATURE, idx, stack, perspective),
+      state_accumulation_const(PSQ_FEATURE, idx - 1, stack, perspective),
       cache_entry_accumulation(new_entry), cache_entry_accumulation(old_entry), new_removed,
-      new_removed_len, new_added, new_added_len, old_removed, old_removed_len, old_added,
-      old_added_len, thr_removed, thr_removed_len, thr_added, thr_added_len,
-      psq_block_weights(ft, block), nnue_ft_threat_weights(ft));
+      new_removed_len, new_added, new_added_len, thr_removed, thr_removed_len, thr_added,
+      thr_added_len, psq_block_weights(ft, block), nnue_ft_threat_weights(ft));
 
-    // The destination entry was refreshed in place above, so its cached board must
-    // follow. The source entry is untouched.
-    memcpy(cache_entry_pieces(new_entry), pos->board, SQUARE_NB);
-    memcpy(new_entry + CACHE_ENTRY_PIECE_BB_OFFSET, &pos->by_type[ALL_PIECES], sizeof(uint64_t));
+    memcpy(cache_entry_pieces(new_entry), pieces, SQUARE_NB);
+    memcpy(new_entry + CACHE_ENTRY_PIECE_BB_OFFSET, &piece_bb, sizeof piece_bb);
 
-    state_bytes_mut(PSQ_FEATURE, target_index, stack)[COMPUTED_OFFSET + perspective] = 1;
-}
-
-// Report whether the latest ply is a king move the hybrid step can take: PERSPECTIVE's
-// own king, leaving PERSPECTIVE in the same K32H3 block (so both cache entries are read
-// under one block), landing on the same half of the board (so the threat/pair
-// orientation is unchanged), with the previous ply computed and enough pieces on the
-// board to pay for the two cache diffs. Castling is excluded for simplicity, as upstream
-// does -- it is the one king move that also relocates a rook, which `add_sq` records.
-static bool hybrid_applicable(uint8_t perspective,
-                              const NnueAccumulatorStack *stack,
-                              const Position *pos,
-                              uint8_t blocks) {
-    const size_t size = stack_size(stack);
-    if (size < 2)
-        return false;
-
-    const NnueDirtyPiece diff = psq_diff_at(state_bytes_const(PSQ_FEATURE, size - 1, stack));
-    return diff.pc == (uint8_t) (6 + 8 * perspective)
-        && nnue_k32h3_block_of(state_blocks_before(stack, size - 1), perspective)
-             == nnue_k32h3_block_of(blocks, perspective)
-        && state_computed(stack, PSQ_FEATURE, size - 2, perspective)
-        && stdc_count_ones(pos->by_type[ALL_PIECES]) >= MIN_PC_COUNT_HYBRID
-        && ((diff.from & 0x4) == (diff.to & 0x4)) && diff.add_sq == NNUE_SQ_NONE;
+    state_bytes_mut(PSQ_FEATURE, idx, stack)[COMPUTED_OFFSET + perspective] = 1;
+    ACC_STAT_BUMP(hybrid);
+    return true;
 }
 
 // Walk the stack once for PERSPECTIVE over the combined accumulator — a port of upstream's
@@ -987,14 +1010,12 @@ static bool hybrid_applicable(uint8_t perspective,
     const uint8_t king_square = nnue_king_square(pos, perspective);
     const unsigned block = nnue_k32h3_block_of(blocks, perspective);
 
-    if (state_computed(stack, PSQ_FEATURE, last_usable, perspective)) {
+    if (state_computed(stack, PSQ_FEATURE, last_usable, perspective)
+        || try_hybrid_update(perspective, stack, pos, ft, cache, last_usable, blocks)) {
         const int8_t *const psq_weights = psq_block_weights(ft, block);
         for (size_t next = last_usable + 1; next < size; next++) {
             apply_combined(stack, perspective, ft, king_square, psq_weights, next, next - 1, true);
         }
-    } else if (hybrid_applicable(perspective, stack, pos, blocks)) {
-        ACC_STAT_BUMP(hybrid);
-        update_accumulator_hybrid(perspective, stack, pos, ft, cache);
     } else {
         ACC_STAT_BUMP(refresh);
         refresh_combined(perspective, king_square, block, stack, pos, ft, cache);
@@ -1066,8 +1087,11 @@ void nnue_acc_evaluate(NnueAccumulatorStack *stack,
     // perspective, not one per (feature, perspective). When NEITHER perspective needs a
     // refresh the whole update is a forward walk, and the two walks share their suffix.
     const uint8_t blocks = nnue_blocks(pos);
-    const size_t last_white = find_last_usable(stack, WHITE, nnue_k32h3_block_of(blocks, WHITE));
-    const size_t last_black = find_last_usable(stack, BLACK, nnue_k32h3_block_of(blocks, BLACK));
+    const size_t top = stack_size(stack) - 1;
+    const size_t last_white =
+      find_last_usable(stack, WHITE, nnue_k32h3_block_of(blocks, WHITE), top);
+    const size_t last_black =
+      find_last_usable(stack, BLACK, nnue_k32h3_block_of(blocks, BLACK), top);
 
     if (state_computed(stack, PSQ_FEATURE, last_white, WHITE)
         && state_computed(stack, PSQ_FEATURE, last_black, BLACK)) {

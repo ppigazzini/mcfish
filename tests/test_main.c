@@ -1498,17 +1498,19 @@ static void test_nnue_accumulator_paths(void) {
     static const char *const quiet[] = { "d5e6", "e7e6", "e2a6", "e6e5", nullptr };
     // Same-half king moves at full material: the hybrid step's whole condition.
     static const char *const same_half[] = { "e1f1", "e8f8", "f1e1", "f8e8", nullptr };
-    // A king move ACROSS the centre file changes the threat orientation too, and
-    // castling also relocates a rook; both must fall back to a full refresh.
+    // A king move ACROSS the centre file changes the threat orientation too, so it
+    // must fall back to a full refresh. Castling queenside crosses it; castling
+    // kingside stays on its half and takes the hybrid step, carrying the rook along.
     static const char *const cross_half[] = { "e1d1", "e8d8", nullptr };
-    static const char *const castles[] = { "e1g1", "e8c8", nullptr };
+    static const char *const castles[] = { "e1c1", "e8g8", nullptr };
     // The K32H3 block is the second thing a PSQ index is bucketed on, so a ply that
-    // moves a perspective to another block must refresh it: the bishop takes White's
-    // queen, and only Black's perspective drops from block 2 to block 1.
+    // moves a perspective to another block swaps its cache entry for one under the new
+    // block: the bishop takes White's queen, and only Black's perspective drops from
+    // block 2 to block 1, with its king where it was.
     static const char *const queen_capture[] = { "f3f6", "g7f6", nullptr };
-    // Each queen falls to the other side: White's queen takes Black's, then Black's king
-    // takes it back, a same-half king move at full material that must still not take
-    // the hybrid step, because both cache entries would be read under the wrong block.
+    // Each queen falls to the other side: White's queen takes Black's, moving White's
+    // perspective to another block, then Black's king takes it back, a same-half king
+    // move that changes Black's block too. The two entries are read under two blocks.
     static const char *const king_takes_queen[] = { "f3f6", "a8b8", "f6e7", "e8e7", nullptr };
     // With both queens gone, a promotion to one puts White's perspective back in block 2.
     static const char *const promote[] = { "f3f6", "a8b8", "f6e7",  "e8e7", "c3b1",
@@ -1554,23 +1556,31 @@ static void test_nnue_accumulator_paths(void) {
 
     acc_walk(inc, ctrl, castles, 1, "castling");
 #ifdef MCFISH_ACC_STATS
-    CHECK(s->hybrid == hybrid_before, "castling must not take the hybrid step (%llu did)",
+    CHECK(s->hybrid - hybrid_before == 1,
+          "castling kingside takes the hybrid step, queenside must not (%llu taken, want 1)",
           (unsigned long long) (s->hybrid - hybrid_before));
+    hybrid_before = s->hybrid;
 #endif
 
     acc_walk(inc, ctrl, queen_capture, 1, "queen capture");
+#ifdef MCFISH_ACC_STATS
+    CHECK(s->hybrid - hybrid_before == 1,
+          "a capture that changes one perspective's block takes the hybrid step once, got %llu",
+          (unsigned long long) (s->hybrid - hybrid_before));
+    hybrid_before = s->hybrid;
+#endif
     acc_walk(inc, ctrl, king_takes_queen, 1, "king takes queen");
 #ifdef MCFISH_ACC_STATS
-    CHECK(s->hybrid == hybrid_before,
-          "a king move that captures a queen must not take the hybrid step (%llu did)",
+    CHECK(s->hybrid - hybrid_before == 2,
+          "a queen capture and a king recapture each take the hybrid step, got %llu",
           (unsigned long long) (s->hybrid - hybrid_before));
 #endif
     acc_walk(inc, ctrl, promote, 1, "promotion to queen");
 
     // The king takes the last rook without leaving its half, which drops both
-    // perspectives to block 0, so only the block test keeps that ply off the hybrid
-    // step. The reply is a same-half king move inside block 0, which must take it: one
-    // hybrid step over the walk, not two and not none.
+    // perspectives to block 0: White's king move and Black's block change each take the
+    // hybrid step under two blocks. The reply is a same-half king move inside block 0,
+    // which takes it too: three over the walk.
     static const char *const king_takes_last_rook[] = { "f8f1", "e1f1", "e8f7", nullptr };
     static const char *const rook_trade[] = { "a4a5", "b6a5", nullptr };
 #ifdef MCFISH_ACC_STATS
@@ -1578,9 +1588,8 @@ static void test_nnue_accumulator_paths(void) {
 #endif
     acc_walk_from(LastRookFen, inc, ctrl, king_takes_last_rook, 1, "king takes the last rook");
 #ifdef MCFISH_ACC_STATS
-    CHECK(s->hybrid - hybrid_before == 1,
-          "a king move that leaves its block must not take the hybrid step, one inside "
-          "block 0 must (%llu taken, want 1)",
+    CHECK(s->hybrid - hybrid_before == 3,
+          "the last-rook walk takes the hybrid step three times, got %llu",
           (unsigned long long) (s->hybrid - hybrid_before));
 #endif
     acc_walk_from(RookTradeFen, inc, ctrl, rook_trade, 1, "rook trade into block 0");
@@ -1594,7 +1603,19 @@ static void test_nnue_accumulator_paths(void) {
     const uint64_t shared_walk_before = s->shared_walk;
 #endif
     acc_walk(inc, ctrl, quiet, 3, "quiet, deferred");
+#ifdef MCFISH_ACC_STATS
+    hybrid_before = s->hybrid;
+#endif
     acc_walk(inc, ctrl, same_half, 3, "same-half king moves, deferred");
+#ifdef MCFISH_ACC_STATS
+    // Evaluated after plies 1, 3 and 4. After ply 3, Black's refresh point is ply 2,
+    // below the top, and White's is ply 3, whose previous slot was never computed and is
+    // walked forward first. Both take the hybrid step, as does Black's ply 4.
+    CHECK(s->hybrid - hybrid_before == 3,
+          "a deferred walk takes the hybrid step below the top and over an uncomputed slot "
+          "(%llu taken, want 3)",
+          (unsigned long long) (s->hybrid - hybrid_before));
+#endif
     acc_walk(inc, ctrl, promote, 3, "queen trades and a promotion, deferred");
 
 #ifdef MCFISH_ACC_STATS

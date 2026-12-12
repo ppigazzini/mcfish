@@ -183,25 +183,29 @@ same numbers**. Which one runs changes only how much work it costs:
 |---|---|---|
 | shared walk | neither perspective needs a refresh | one forward pass takes both, reading each ply's diff once |
 | split walk | otherwise | one pass per perspective |
-| hybrid | this perspective's own king moved, stayed on its half and left its `K32H3` block unchanged | swaps the PSQ half between the two king squares' refresh-cache entries and carries the threat/pair accumulation over |
+| hybrid | the newest refresh point is a king move that stayed on its half, or a `K32H3` block change | swaps the PSQ half between the two refresh-cache entries, old and new king square and block, and carries the threat/pair accumulation over |
 | refresh | everything else | rebuilds the top slot from the board |
 
-The hybrid step is the one worth understanding. A king move rebuckets every PSQ
-index, but the threat and pair features only change orientation when the king
-crosses the **centre file** — so a same-half king move keeps that whole
-accumulation, and only the PSQ half has to move buckets. Both buckets are
-available from the refresh cache, so the step is
+The hybrid step is the one worth understanding. A king move or a block change
+rebuckets every PSQ index, but the threat and pair features only change orientation
+when the king crosses the **centre file** — so while it stays on its half that
+whole accumulation carries over, and only the PSQ half has to move buckets. Both
+buckets are available from the refresh cache, so the step is
 
 ```
-target = computed − <source-bucket PSQ> + <destination-bucket PSQ>
+target = computed − <old-entry PSQ> + <new-entry PSQ>
          + <this ply's threat/pair delta>
 ```
 
-The source bucket's board is the position *before* the move, which the step
-reconstructs by undoing the king move on a copy of the piece array — the only board
-`nnue_accumulator.c` builds rather than reads. It is bounded below by
-`MIN_PC_COUNT_HYBRID` pieces, under which summing the threat/pair features outright
-is cheaper, and it declines castling, which also relocates a rook.
+It runs at the newest slot that forces a refresh, which need not be the top: the
+plies above it are undone on a copy of the piece array to recover the board after
+it, and one more undo gives the board before it — the only boards
+`nnue_accumulator.c` builds rather than reads. Each cache entry is brought up to
+date against its board and stored, so a sibling move or a move back finds it ready.
+A slot below that was never computed is first walked forward under the old king
+square and block. The step is bounded below by `MIN_PC_COUNT_HYBRID` pieces, under
+which summing the threat/pair features outright is cheaper, and it declines a
+Chess960 castling that leaves the king where it was.
 
 **That they agree is exactly what makes a broken one hard to see.** A path that
 stops running is answered correctly by its own fallback: the bench anchor, the UCI
@@ -321,25 +325,22 @@ On the anchor workload, one worker, benching the anchor node total:
 
 | route | count | share of evaluations |
 |---|---:|---:|
-| shared walk (both perspectives forward) | 648,476 | 66.4% |
-| split walk (one pass per perspective) | 327,935 | 33.6% |
-| hybrid king move | 24,382 | — |
-| refresh | 328,307 | — |
+| shared walk (both perspectives forward) | 743,573 | 68.4% |
+| split walk (one pass per perspective) | 343,055 | 31.6% |
+| hybrid | 98,963 | — |
+| refresh | 276,894 | — |
 
-The shared walk takes two thirds of all evaluations and averages **1.23 plies**, so
+The shared walk takes two thirds of all evaluations and averages **1.20 plies**, so
 the common case is one ply of forward diff for both sides at once. A split walk runs
-`evaluate_side` **twice**, and the two side-evaluations under those 327,935 splits
-divide into 328,307 refreshes, 24,382 hybrids and 303,181 plain one-side walks.
+`evaluate_side` **twice**, and the two side-evaluations under those 343,055 splits
+divide into 276,894 refreshes, 98,963 hybrids and 310,253 plain one-side walks.
 
 **A refresh is the dearest of the four** — it materialises the whole feature set
 where the others apply a diff — so what still forces one is where a lever would be.
-The hybrid covers 6.9% of them, and that share is **upstream's own**: its
-`evaluate_side` takes the hybrid only from `accumulators[size - 2]`, the immediate
-parent, which is what this tree does. `../rfish` reports a 43% share, from a
-deliberate divergence — it walks the hybrid back up to three plies and reports
-17% when restricted to the parent as upstream restricts it. That option is real,
-value-identical and **not upstream's**, so it is recorded here as a measured
-choice rather than taken.
+The hybrid takes 26.3% of the refresh points, upstream's reach since `d1579d706`:
+taken only from the immediate parent of the top slot, as before, the same workload
+gives 29,009 hybrids, 7.7%. What is left is the king crossing the centre file, a
+first slot with nothing computed below it, and positions under `MIN_PC_COUNT_HYBRID`.
 
 ### The two records are byte-identical by contract
 

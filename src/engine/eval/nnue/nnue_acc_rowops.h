@@ -26,16 +26,16 @@ void nnue_acc_apply_delta_dual(int16_t *cache_dest,
                                size_t added_len,
                                const int8_t *weights);
 
-// Hybrid king-move i16 step (upstream update_accumulator_hybrid, nnue_accumulator.cpp).
-// Per tile, in ONE register:
-//   1. refresh the destination-king cache entry in place:
+// Hybrid i16 step (upstream try_hybrid_update, nnue_accumulator.cpp). Per tile, in ONE
+// register:
+//   1. refresh the new cache entry in place:
 //      new_entry = new_entry - Σnew_removed + Σnew_added, stored;
 //   2. carry the previous ply's combined accumulation over, then swap the PSQ half
-//      from the source king's bucket to the destination's:
-//      acc = new_entry + source - old_entry + Σold_removed - Σold_added;
+//      from the old entry's king square and block to the new entry's:
+//      acc = new_entry + source - old_entry;
 //   3. apply this ply's threat/pair delta on top.
-// OLD_ENTRY is read only: the source king's cache entry describes a board this move
-// left, so nothing refreshes it here.
+// OLD_ENTRY is read only, and must already describe the board before the ply: the caller
+// brings it up to date first.
 void nnue_acc_apply_hybrid_delta(int16_t *target,
                                  const int16_t *source,
                                  int16_t *new_entry,
@@ -44,10 +44,6 @@ void nnue_acc_apply_hybrid_delta(int16_t *target,
                                  size_t new_removed_len,
                                  const uint32_t *new_added,
                                  size_t new_added_len,
-                                 const uint32_t *old_removed,
-                                 size_t old_removed_len,
-                                 const uint32_t *old_added,
-                                 size_t old_added_len,
                                  const uint32_t *thr_removed,
                                  size_t thr_removed_len,
                                  const uint32_t *thr_added,

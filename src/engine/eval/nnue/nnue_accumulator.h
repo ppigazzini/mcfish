@@ -16,11 +16,11 @@
 //   shared walk    neither perspective needs a refresh: one forward pass takes both,
 //                  reading each ply's diff once (upstream forward_update_incremental_both)
 //   split walk     otherwise, one pass per perspective (upstream evaluate_side)
-//   hybrid         PERSPECTIVE's own king moved but stayed on its half of the board and
-//                  in its K32H3 block, so the threat/pair accumulation carries over and
-//                  only the PSQ half is swapped between the two king squares' cache
-//                  entries
-//                  (upstream update_accumulator_hybrid)
+//   hybrid         the newest slot that forces PERSPECTIVE a refresh is a king move that
+//                  stayed on its half of the board, or a K32H3 block change, so the
+//                  threat/pair accumulation carries over and only the PSQ half is
+//                  swapped between the old and new cache entries; the walk then goes
+//                  forward from that slot (upstream try_hybrid_update)
 //   refresh        every remaining case: rebuild the top slot from the board
 //
 // Both arenas are raw byte buffers the CALLER owns and allocates, 64-byte aligned, sized
@@ -126,7 +126,7 @@ typedef struct NnueAccStats {
     uint64_t shared_walk;  // nnue_acc_evaluate took the both-perspectives forward pass
     uint64_t shared_step;  // plies taken by that pass's shared suffix
     uint64_t split_walk;   // nnue_acc_evaluate fell back to one pass per perspective
-    uint64_t hybrid;       // same-half king moves taken incrementally
+    uint64_t hybrid;       // refresh points taken from the slot below instead
     uint64_t refresh;      // top slots rebuilt from the board
 } NnueAccStats;
 

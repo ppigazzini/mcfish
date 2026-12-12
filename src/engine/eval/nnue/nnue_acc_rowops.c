@@ -114,10 +114,6 @@ void nnue_acc_apply_hybrid_delta(int16_t *target,
                                  size_t new_removed_len,
                                  const uint32_t *new_added,
                                  size_t new_added_len,
-                                 const uint32_t *old_removed,
-                                 size_t old_removed_len,
-                                 const uint32_t *old_added,
-                                 size_t old_added_len,
                                  const uint32_t *thr_removed,
                                  size_t thr_removed_len,
                                  const uint32_t *thr_added,
@@ -139,19 +135,11 @@ void nnue_acc_apply_hybrid_delta(int16_t *target,
         row_store((uint16_t *) (new_entry + d), acc);
 
         // The previous ply's combined accumulation carries the threat/pair rows this
-        // move mostly keeps, plus PSQ rows bucketed on the SOURCE king square.
-        // Subtracting that king's cache entry and re-applying its own diff removes
-        // exactly those, leaving the destination bucket's rows already added above.
+        // move mostly keeps, plus PSQ rows bucketed on the OLD king square and block.
+        // Subtracting the old cache entry, already brought up to date, removes exactly
+        // those, leaving the new entry's rows already added above.
         acc = row_add(acc, row_load((const uint16_t *) (source + d)));
         acc = row_sub(acc, row_load((const uint16_t *) (old_entry + d)));
-        for (size_t i = 0; i < old_removed_len; i++) {
-            acc = row_add(
-              acc, load_row(psq_weights + (size_t) old_removed[i] * NNUE_HALF_DIMENSIONS + d));
-        }
-        for (size_t i = 0; i < old_added_len; i++) {
-            acc = row_sub(acc,
-                          load_row(psq_weights + (size_t) old_added[i] * NNUE_HALF_DIMENSIONS + d));
-        }
 
         for (size_t i = 0; i < thr_removed_len; i++) {
             acc = row_sub(
@@ -360,10 +348,6 @@ void nnue_acc_apply_hybrid_delta(int16_t *target,
                                  size_t new_removed_len,
                                  const uint32_t *new_added,
                                  size_t new_added_len,
-                                 const uint32_t *old_removed,
-                                 size_t old_removed_len,
-                                 const uint32_t *old_added,
-                                 size_t old_added_len,
                                  const uint32_t *thr_removed,
                                  size_t thr_removed_len,
                                  const uint32_t *thr_added,
@@ -375,13 +359,9 @@ void nnue_acc_apply_hybrid_delta(int16_t *target,
     rows_append(&new_removed_rows, new_removed, new_removed_len, psq_weights);
     rows_append(&new_added_rows, new_added, new_added_len, psq_weights);
 
-    // The source entry's removed rows are added back and its added rows removed, so
-    // they share a list with the threat rows of the same sign.
     RowList removed_rows = rows_empty();
     RowList added_rows = rows_empty();
-    rows_append(&added_rows, old_removed, old_removed_len, psq_weights);
     rows_append(&added_rows, thr_added, thr_added_len, thr_weights);
-    rows_append(&removed_rows, old_added, old_added_len, psq_weights);
     rows_append(&removed_rows, thr_removed, thr_removed_len, thr_weights);
 
     for (size_t d = 0; d < NNUE_HALF_DIMENSIONS; d += ROW_TILE_WIDTH) {
@@ -393,9 +373,9 @@ void nnue_acc_apply_hybrid_delta(int16_t *target,
         tile_store(new_entry + d, acc);
 
         // The previous ply's combined accumulation carries the threat/pair rows this
-        // move mostly keeps, plus PSQ rows bucketed on the SOURCE king square.
-        // Subtracting that king's cache entry and re-applying its own diff removes
-        // exactly those, leaving the destination bucket's rows already added above.
+        // move mostly keeps, plus PSQ rows bucketed on the OLD king square and block.
+        // Subtracting the old cache entry, already brought up to date, removes exactly
+        // those, leaving the new entry's rows already added above.
         acc = tile_add_i16(acc, source + d, true);
         acc = tile_add_i16(acc, old_entry + d, false);
         acc = tile_apply(acc, &removed_rows, d, false);
