@@ -280,6 +280,15 @@ The consequences an agent gets wrong before reading
   511-ply walk clamp, measured +0.041% here and was refused. Its threat-before-PSQ
   list order transferred at -0.018%; its slider-cache, inline-pin and fc_0-seed
   commits had nothing here to change.
+- **Run a fix's reproducer one shape over.** The eighteenth sweep (2026-12-12)
+  rode a 51-commit resync. Upstream's `8ba621c88` makes a mated root wait for
+  `stop` under `go infinite`. Its reproducer, pointed at a mate-in-one instead,
+  found that this tree had never had upstream's other wait, the one after the depth
+  loop, so any short forced mate reported at once (`1fcf5e23`). Upstream's tests
+  for the fix (`22586d22a`) became async-check invariants, and all four were red
+  before the sweep. The same sweep took a sort the clock could not settle in either
+  of two runs: each straddled 1.000, but 29 of the 36 rounds pooled favoured it (a
+  sign test gives p = 0.0002), and the Bcm column moved -5.9% to explain why.
 - **A measurement does not transfer, in any direction.** A win in one language's
   codegen can be flat or negative in another's — zfish's runBack inline won 1.0%
   there and measured FLAT here. Re-measure or do not take it, and search the
