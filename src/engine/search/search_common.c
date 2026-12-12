@@ -163,7 +163,7 @@ int futility_return(int beta, int eval) { return (702 * beta + 322 * eval) / 102
 int razor_margin(int depth) { return 339 * depth; }
 
 int null_move_threshold(int beta, int depth, bool improving) {
-    return beta - 13 * depth - 46 * (int) improving + 390;
+    return beta - 14 * depth - 46 * (int) improving + 368;
 }
 
 // Clamp the static eval's share to ply / 2, so a large excess near the root cannot

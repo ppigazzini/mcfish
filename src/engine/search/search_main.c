@@ -342,6 +342,10 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
                     return null_value;
                 }
             }
+            // The null move only just failed low, so a real move likely holds beta:
+            // search the rest of the node one ply shallower.
+            else if (null_value < beta && null_value >= beta - 57 && depth >= 2)
+                depth--;
         }
 
         if (ss->static_eval >= beta)
