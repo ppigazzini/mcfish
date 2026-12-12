@@ -349,6 +349,12 @@ static void run_main_search(void *unused) {
     // stale, and clearing this is how upstream forces the re-emit (search.cpp:252).
     bool uci_pv_sent = iterative_deepening(ctx, &Session.id);
 
+    // The depth loop can end at its depth cap without stop raised, but a pondering or
+    // infinite search must not report its move before the GUI sends `stop` or
+    // `ponderhit`, so wait here for one (search.cpp:235).
+    while (!atomic_load_explicit(ctx->stop, memory_order_relaxed)
+           && (atomic_bool_load(&sm->ponder) || ctx->limits.infinite)) { }
+
     // Raise stop and collect every sibling before reading any of their root move lists.
     // The join is the happens-before edge the vote below depends on.
     WorkerSet.set_stop(WorkerSet.ctx, true);
