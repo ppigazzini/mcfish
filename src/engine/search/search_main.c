@@ -616,9 +616,13 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
         if (pv_node && (move_count == 1 || value > alpha)) {
             (ss + 1)->pv = &pv;
             pv_clear(&pv);
-            if (move == tt_move
-                && ((value_is_valid(tt_value) && value_is_decisive(tt_value) && tt_depth > 0)
-                    || tt_depth > 1))
+            // Extend a root move past a qsearch stand-pat once the iteration is two
+            // plies deep, so a completed iteration never reports a 1-move PV
+            // (upstream ef09b98c6), and the tt move as before.
+            if ((root_node && ctx->root_depth >= 2)
+                || (move == tt_move
+                    && ((value_is_valid(tt_value) && value_is_decisive(tt_value) && tt_depth > 0)
+                        || tt_depth > 1)))
                 new_depth = new_depth > 1 ? new_depth : 1;
             value = (Value) -search_node_pv(ctx, pos, ss + 1, -beta, -alpha, new_depth, false);
         }
