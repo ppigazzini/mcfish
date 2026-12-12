@@ -191,7 +191,6 @@ bool iterative_deepening(SearchCtx *ctx, SearchIdState *id) {
     history_age_main(ctx->hist);
 
     int search_again_counter = 0;
-    int fail_high_recovery = 0;
     // The nodes spent on the first PV line, the one rootMoves[0].effort is a share of
     // (search.cpp:519-520). With MultiPV > 1 the later lines' nodes are not its effort.
     uint64_t total_effort = 0;
@@ -256,11 +255,9 @@ bool iterative_deepening(SearchCtx *ctx, SearchIdState *id) {
 
 
             int failed_high_cnt = 0;
-            if (ctx->pv_idx == 0)
-                fail_high_recovery = fail_high_recovery - 2 > 0 ? fail_high_recovery - 2 : 0;
             for (;;) {
-                const int raw_depth = ctx->root_depth - failed_high_cnt - fail_high_recovery
-                                    - 3 * (search_again_counter + 1) / 4;
+                const int raw_depth =
+                  ctx->root_depth - failed_high_cnt - 3 * (search_again_counter + 1) / 4;
                 const int adjusted_depth = raw_depth > 1 ? raw_depth : 1;
                 best_value =
                   search_node(ctx, ctx->root_pos, ss, alpha, beta, adjusted_depth, false, NT_ROOT);
@@ -292,10 +289,6 @@ bool iterative_deepening(SearchCtx *ctx, SearchIdState *id) {
 
                 delta = aspiration_delta_grow(delta);
             }
-
-            // Gradually increase depth after reduced depth search
-            if (failed_high_cnt > 0 && ctx->pv_idx == 0)
-                fail_high_recovery = (failed_high_cnt + 1) / 2 + 2;
 
             // In MultiPV analysis, do not let an aborted line spoil a proven loss
             // from a completed earlier line, and do not trust an exact loss score
