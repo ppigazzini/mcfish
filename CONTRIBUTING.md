@@ -64,6 +64,7 @@ read the tree rather than run the engine, so they fail in seconds:
 | `golden` | the UCI case outputs match `tools/*.golden` |
 | `tb` | Syzygy discovery and the root probe match `tools/tb.golden` |
 | `malformed` | a crafted or mutated tablebase file is refused or absorbed, under ASan+UBSan |
+| `attribution` | `AUTHORS` past its header rule is upstream's own list at the pin |
 
 A gate whose **tool** is missing exits 127; `parity` names it as SKIPPED and does
 not claim it passed. A skipped gate proves nothing — install the tool before

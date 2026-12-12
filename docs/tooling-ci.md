@@ -159,7 +159,7 @@ does not carry the step, are both findings.
 | `golden-audit` | drives every `tools/cases/*.uci` script through a PRISTINE upstream build and diffs against the committed golden | that each golden is upstream's bytes rather than a photograph of mcfish. **LOCAL**. | [shell.md](shell.md) |
 | `fingerprint` | profiles both engines under callgrind on one tree and asserts each group in [`../tools/fingerprint_groups.tsv`](../tools/fingerprint_groups.tsv) is CALLED as often here as upstream, except the groups argued in [`../tools/fingerprint_known.txt`](../tools/fingerprint_known.txt) | the ALGORITHM, which every other differential is blind to. **LOCAL**, ~50x slow, not in `parity`. | [performance.md](performance.md) |
 | `upstream-transcript` | drives both engines over [`../tools/cases/transcript/`](../tools/cases/transcript) and diffs the whole output | the UCI surface against the ORACLE, which `golden` structurally cannot do. **LOCAL**. | [shell.md](shell.md) |
-| `parity` | the aggregate | the twenty-one gates listed below it — every gate that runs on a bare toolchain, but not the differentials (`upstream-parity`, `golden-audit`, `fingerprint`) and not the LOCAL lanes | this page |
+| `parity` | the aggregate | the twenty gates listed below it — every gate that runs on a bare toolchain, but not the differentials (`upstream-parity`, `golden-audit`, `fingerprint`) and not the LOCAL lanes | this page |
 | `net` / `net-fetch` | name the `.nnue` this build expects and report whether it is present; fetch it into `resources/` and **sha256-verify** it | nothing — one reports and one fetches. The split is what keeps `build` off the network. | [engine-eval.md](engine-eval.md) |
 | `simd-scalar` | rebuilds with `MCFISH_SIMD_SCALAR` — every vector type and intrinsic compiled out — and re-asserts the anchor | that `simd.h`'s two implementations are value-identical. In `parity`. | [engine-eval.md](engine-eval.md) |
 | `lane-coverage` | every step `build.sh` dispatches must appear in a workflow, in `parity`, or in an excused list with a reason | that **a lane in no gate is not a lane** — a rule that was enforced by somebody remembering it until four differentials quietly stopped being lanes, `upstream-parity` (the finish line) among them. The excused list is the hole, so it expires in its own direction: a step excused that *does* run is reported as a stale excuse. In `parity` | this page |
@@ -279,7 +279,7 @@ pinned binary nor `uvx` is reachable; `signature` and `simd-scalar` do the same
 when no NNUE net is reachable. `parity` treats each as *skipped*, keeps
 going, and then **names every skipped gate in its summary line** — because
 "parity passed" printed over a silently absent linter, or over an anchor nobody
-actually checked, is exactly how a gate rots into decoration. Those five are the
+actually checked, is exactly how a gate rots into decoration. Those four are the
 gates here that can be skipped; every other one runs on a bare toolchain with no
 net.
 
