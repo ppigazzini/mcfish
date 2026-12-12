@@ -540,47 +540,52 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
         search_do_move(ctx, pos, move, &st, gc, capture, ss);
         new_depth += extension;
 
-        if (ss->tt_pv)
-            r -= lmr_ttpv_reduction(pv_node, value_is_valid(tt_value) && tt_value > alpha,
-                                    tt_depth >= depth, cut_node);
-        r += 696;
-        r -= move_count * 70;
-        r -= lmr_corr_reduction(correction_value);
-        if (cut_node)
-            r += 4267 + 1031 * (int) (tt_move == MOVE_NONE);
-        if ((ss + 1)->cutoff_cnt > 1) {
-            r += 257 + 1061 * (int) ((ss + 1)->cutoff_cnt > 2) + 1154 * (int) all_node;
-        } else if (move == tt_move) {
-            // upstream 924d29d3c: simplify the first-picked-move (ttMove) reduction.
-            r -= 1909;
+        // A non-PV node at depth 1 searches every move to qsearch whatever `r` and
+        // the stat score come to, so skip computing them (upstream 39a2bc72f).
+        if (pv_node || depth > 1) {
+            if (ss->tt_pv)
+                r -= lmr_ttpv_reduction(pv_node, value_is_valid(tt_value) && tt_value > alpha,
+                                        tt_depth >= depth, cut_node);
+            r += 696;
+            r -= move_count * 70;
+            r -= lmr_corr_reduction(correction_value);
+            if (cut_node)
+                r += 4267 + 1031 * (int) (tt_move == MOVE_NONE);
+            if ((ss + 1)->cutoff_cnt > 1) {
+                r += 257 + 1061 * (int) ((ss + 1)->cutoff_cnt > 2) + 1154 * (int) all_node;
+            } else if (move == tt_move) {
+                // upstream 924d29d3c: simplify the first-picked-move (ttMove) reduction.
+                r -= 1909;
+            }
+            if (tt_capture)
+                r += 1057;
+
+            if (capture) {
+                const Piece cap_pc = captured_piece(pos);
+                ss->stat_score =
+                  capture_stat_score(PieceValueByPiece[cap_pc],
+                                     *capture_entry(h, moved_piece, to, ss->capture_to_attacked,
+                                                    type_of_piece(cap_pc)));
+            } else {
+                ss->stat_score = quiet_stat_score(
+                  h->main_history[(size_t) us * HIST_UINT16 + (size_t) move],
+                  cont_val(cont_hist[0], moved_piece, to), cont_val(cont_hist[1], moved_piece, to));
+            }
+
+            r -= lmr_stat_score_reduction(ss->stat_score);
+
+            // Skip a decisive alpha: the gap is a mate distance there, not an
+            // evaluation difference, so scaling a reduction by it means nothing.
+            if (!capture && !value_is_decisive(alpha))
+                r += lmr_alpha_gap_reduction(alpha, eval);
+
+            if (all_node)
+                r += lmr_all_node_scale(r, depth);
+
+            // When seeking a mate, reduce non-checking moves more and checking moves less.
+            if (seek_mate && r > 0)
+                r += (gc ? -r : r) / 4;
         }
-        if (tt_capture)
-            r += 1057;
-
-        if (capture) {
-            const Piece cap_pc = captured_piece(pos);
-            ss->stat_score = capture_stat_score(
-              PieceValueByPiece[cap_pc],
-              *capture_entry(h, moved_piece, to, ss->capture_to_attacked, type_of_piece(cap_pc)));
-        } else {
-            ss->stat_score = quiet_stat_score(
-              h->main_history[(size_t) us * HIST_UINT16 + (size_t) move],
-              cont_val(cont_hist[0], moved_piece, to), cont_val(cont_hist[1], moved_piece, to));
-        }
-
-        r -= lmr_stat_score_reduction(ss->stat_score);
-
-        // Skip a decisive alpha: the gap is a mate distance there, not an
-        // evaluation difference, so scaling a reduction by it means nothing.
-        if (!capture && !value_is_decisive(alpha))
-            r += lmr_alpha_gap_reduction(alpha, eval);
-
-        if (all_node)
-            r += lmr_all_node_scale(r, depth);
-
-        // When seeking a mate, reduce non-checking moves more and checking moves less.
-        if (seek_mate && r > 0)
-            r += (gc ? -r : r) / 4;
 
         // Step 18. Compute and apply the late-move reduction (or extension).
         // Steps 19 and 20 are the two branches below it: the full-depth search
