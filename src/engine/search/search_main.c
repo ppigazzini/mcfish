@@ -566,10 +566,7 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
 
             if (capture) {
                 const Piece cap_pc = captured_piece(pos);
-                ss->stat_score =
-                  capture_stat_score(PieceValueByPiece[cap_pc],
-                                     *capture_entry(h, moved_piece, to, ss->capture_to_attacked,
-                                                    type_of_piece(cap_pc)));
+                ss->stat_score = capture_stat_score(PieceValueByPiece[cap_pc], *ss->capture_entry);
             } else {
                 ss->stat_score = quiet_stat_score(
                   h->main_history[(size_t) us * HIST_UINT16 + (size_t) move],
@@ -722,10 +719,7 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
         // Upstream 04e081978 drops `prior_capture` here, as the branch above has
         // already taken every quiet prior move. Keep it: the two spellings are the
         // same function, and the shorter one costs the sse41 bench instructions.
-        const Square psq = (Square) prev_sq;
-        stats_update(capture_entry(h, piece_on(pos, psq), psq, (ss - 1)->capture_to_attacked,
-                                   type_of_piece(captured_piece(pos))),
-                     847, HIST_LIMIT_CAPTURE);
+        stats_update((ss - 1)->capture_entry, 847, HIST_LIMIT_CAPTURE);
     }
 
     if (pv_node)

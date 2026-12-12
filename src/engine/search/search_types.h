@@ -121,6 +121,9 @@ typedef struct {
     // relaxed atomics, and at this WORKER's continuation-correction page, whose are not.
     SharedStat *continuation_history;
     int16_t *continuation_correction_history;
+    // This frame's capture-history entry, keyed before the move was made. Set only
+    // for a capture-stage move, and read only behind one.
+    int16_t *capture_entry;
     int32_t ply;
     Move current_move;
     Move excluded_move;
@@ -131,9 +134,6 @@ typedef struct {
     bool tt_pv;
     bool tt_hit;
     bool follow_pv;
-    // Whether this frame's move captured on a square the enemy attacked before it,
-    // the capture history's third index. Read only behind a capture.
-    bool capture_to_attacked;
     int32_t cutoff_cnt;
     int32_t reduction;
     int32_t prior_nmp_fail_high;

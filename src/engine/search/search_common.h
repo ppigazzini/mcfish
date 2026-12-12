@@ -259,7 +259,13 @@ static inline void search_do_move(
     __builtin_prefetch(&(ss - 1)->continuation_correction_history[corr_idx], 0, 3);
     __builtin_prefetch(&(ss - 3)->continuation_correction_history[corr_idx], 0, 3);
     __builtin_prefetch(&(ss - 5)->continuation_correction_history[corr_idx], 0, 3);
-    ss->capture_to_attacked = capture && (threats_by(pos, ALL_PIECES) & square_bb(to)) != 0;
+    // Key the move's capture-history entry here, on the position before it, so the
+    // stat score below and the child's prior-capture bonus update the entry move
+    // ordering reads (upstream a37ad9c85).
+    if (capture)
+        ss->capture_entry =
+          capture_entry(ctx->hist, moved_pc, to, (threats_by(pos, ALL_PIECES) & square_bb(to)) != 0,
+                        type_of_piece(piece_on(pos, to)));
     ctx_add_nodes(ctx, 1);
     DirtyPiece *dp;
     DirtyThreats *dts;

@@ -408,7 +408,9 @@ static inline SharedStat *corr_nonpawn_black_entry(Histories *h, const StateInfo
 }
 
 // Return &captureHistory[pc][to][to_attacked][captured_pt]. TO_ATTACKED is whether
-// the enemy attacks `to` before the capture (upstream eb0403f1d).
+// the enemy attacks `to` before the capture (upstream eb0403f1d). Every caller keys a
+// move on the position BEFORE it, as upstream's capture_entry does (a37ad9c85): the
+// piece on `from`, and the piece on `to`, which is none for an en-passant capture.
 static inline int16_t *
 capture_entry(Histories *h, Piece pc, Square to, bool to_attacked, PieceType captured) {
     return &h->capture_history[(size_t) pc * (SQUARE_NB * 2 * HIST_PIECE_TYPE_NB)
