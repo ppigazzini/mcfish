@@ -456,7 +456,9 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
             int lmr_depth = new_depth - r / 1024;
             if (capture || gc) {
                 const Piece captured = piece_on(pos, to);
-                const int capt_hist = *capture_entry(h, moved_piece, to, type_of_piece(captured));
+                const bool to_attacked = (threats_by(pos, ALL_PIECES) & square_bb(to)) != 0;
+                const int capt_hist =
+                  *capture_entry(h, moved_piece, to, to_attacked, type_of_piece(captured));
                 if (!gc && lmr_depth < 8) {
                     const int fv = capture_futility_value(ss->static_eval, lmr_depth,
                                                           PieceValueByPiece[captured], capt_hist);
@@ -558,7 +560,8 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
         if (capture) {
             const Piece cap_pc = captured_piece(pos);
             ss->stat_score = capture_stat_score(
-              PieceValueByPiece[cap_pc], *capture_entry(h, moved_piece, to, type_of_piece(cap_pc)));
+              PieceValueByPiece[cap_pc],
+              *capture_entry(h, moved_piece, to, ss->capture_to_attacked, type_of_piece(cap_pc)));
         } else {
             ss->stat_score = quiet_stat_score(
               h->main_history[(size_t) us * HIST_UINT16 + (size_t) move],
@@ -709,7 +712,8 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
         // already taken every quiet prior move. Keep it: the two spellings are the
         // same function, and the shorter one costs the sse41 bench instructions.
         const Square psq = (Square) prev_sq;
-        stats_update(capture_entry(h, piece_on(pos, psq), psq, type_of_piece(captured_piece(pos))),
+        stats_update(capture_entry(h, piece_on(pos, psq), psq, (ss - 1)->capture_to_attacked,
+                                   type_of_piece(captured_piece(pos))),
                      847, HIST_LIMIT_CAPTURE);
     }
 

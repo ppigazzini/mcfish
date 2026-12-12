@@ -131,6 +131,9 @@ typedef struct {
     bool tt_pv;
     bool tt_hit;
     bool follow_pv;
+    // Whether this frame's move captured on a square the enemy attacked before it,
+    // the capture history's third index. Read only behind a capture.
+    bool capture_to_attacked;
     int32_t cutoff_cnt;
     int32_t reduction;
     int32_t prior_nmp_fail_high;

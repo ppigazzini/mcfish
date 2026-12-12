@@ -286,7 +286,7 @@ void shared_histories_destroy(SharedHistories *sh);
 typedef struct Histories {
     int16_t main_history[COLOR_NB * HIST_UINT16];
     int16_t low_ply_history[LOW_PLY_HISTORY_SIZE * HIST_UINT16];
-    int16_t capture_history[PIECE_NB * SQUARE_NB * HIST_PIECE_TYPE_NB];
+    int16_t capture_history[PIECE_NB * SQUARE_NB * 2 * HIST_PIECE_TYPE_NB];
     int16_t continuation_correction_history[HIST_PIECETO * HIST_PIECETO];
     int16_t tt_move_history;
     SharedHistories *shared;
@@ -407,10 +407,13 @@ static inline SharedStat *corr_nonpawn_black_entry(Histories *h, const StateInfo
     return &corr_row(h, st->non_pawn_key[BLACK], us)->nonpawn_black.v;
 }
 
-// Return &captureHistory[pc][to][captured_pt].
-static inline int16_t *capture_entry(Histories *h, Piece pc, Square to, PieceType captured) {
-    return &h->capture_history[(size_t) pc * (SQUARE_NB * HIST_PIECE_TYPE_NB)
-                               + (size_t) to * HIST_PIECE_TYPE_NB + (size_t) captured];
+// Return &captureHistory[pc][to][to_attacked][captured_pt]. TO_ATTACKED is whether
+// the enemy attacks `to` before the capture (upstream eb0403f1d).
+static inline int16_t *
+capture_entry(Histories *h, Piece pc, Square to, bool to_attacked, PieceType captured) {
+    return &h->capture_history[(size_t) pc * (SQUARE_NB * 2 * HIST_PIECE_TYPE_NB)
+                               + (size_t) to * (2 * HIST_PIECE_TYPE_NB)
+                               + (size_t) to_attacked * HIST_PIECE_TYPE_NB + (size_t) captured];
 }
 
 // Reset one worker's tables and ITS STRIPE of the node's shared tables, exactly as

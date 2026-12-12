@@ -91,7 +91,7 @@ void history_clear(Histories *h, size_t numa_thread_idx, size_t numa_total) {
     // continuationCorrectionHistory=5.
     for (size_t i = 0; i < COLOR_NB * HIST_UINT16; ++i)
         h->main_history[i] = -5;
-    for (size_t i = 0; i < PIECE_NB * SQUARE_NB * HIST_PIECE_TYPE_NB; ++i)
+    for (size_t i = 0; i < PIECE_NB * SQUARE_NB * 2 * HIST_PIECE_TYPE_NB; ++i)
         h->capture_history[i] = -731;
     h->tt_move_history = -40;
     for (size_t i = 0; i < HIST_PIECETO * HIST_PIECETO; ++i)

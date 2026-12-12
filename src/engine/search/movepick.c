@@ -81,6 +81,9 @@ static size_t score_list(const MovePicker *mp, int kind, ExtMove *out) {
     // does not change while one position's move list is scored, and the lookup masks and
     // scales the key. It was paid once per QUIET move.
     const SharedStat *pawn_row = nullptr;
+    // Read the enemy's attacks once for the capture list, which keys its history on
+    // whether `to` is attacked (upstream eb0403f1d); an empty list leaves them lazy.
+    const Bitboard threats = kind == KIND_CAPTURES && count ? threats_by(pos, ALL_PIECES) : 0;
     if (kind == KIND_QUIETS) {
         threat_by_lesser[PAWN] = 0;
         threat_by_lesser[KNIGHT] = threats_by(pos, PAWN);
@@ -107,7 +110,9 @@ static size_t score_list(const MovePicker *mp, int kind, ExtMove *out) {
         int value = 0;
 
         if (kind == KIND_CAPTURES) {
-            value = *capture_entry(h, pc, to, type_of_piece(captured)) + 7 * PieceValues[captured];
+            value =
+              *capture_entry(h, pc, to, (threats & square_bb(to)) != 0, type_of_piece(captured))
+              + 7 * PieceValues[captured];
         } else if (kind == KIND_QUIETS) {
             const size_t hi = (size_t) pc * SQUARE_NB + (size_t) to;
 
