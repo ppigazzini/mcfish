@@ -24,8 +24,8 @@ enum : int32_t {
 
 static constexpr int32_t WdlToRank[5] = { -MAX_DTZ, -MAX_DTZ + 101, 0, MAX_DTZ - 101, MAX_DTZ };
 
-static constexpr int32_t WdlToValue[5] = { -VALUE_MATE + MAX_PLY + 1, VALUE_DRAW - 2, VALUE_DRAW,
-                                           VALUE_DRAW + 2, VALUE_MATE - MAX_PLY - 1 };
+static constexpr int32_t WdlToValue[5] = { -VALUE_TB, VALUE_DRAW - 2, VALUE_DRAW, VALUE_DRAW + 2,
+                                           VALUE_TB };
 
 // Hold a throwaway board the root ranking replays its moves on, anchored at the
 // root FEN, so a probe never mutates the position the search owns.
@@ -175,7 +175,7 @@ static DtzRankResult rank_root_moves_dtz(Position *pos,
 
         rm->tb_rank = rank;
         if (rank >= bound)
-            rm->tb_score = VALUE_MATE - MAX_PLY - 1;
+            rm->tb_score = VALUE_TB;
         else if (rank > 0)
             rm->tb_score =
               (rank - (MAX_DTZ / 2 - 200) > 3 ? rank - (MAX_DTZ / 2 - 200) : 3) * PAWN_VALUE / 200;
@@ -185,7 +185,7 @@ static DtzRankResult rank_root_moves_dtz(Position *pos,
             rm->tb_score = (rank + (MAX_DTZ / 2 - 200) < -3 ? rank + (MAX_DTZ / 2 - 200) : -3)
                          * PAWN_VALUE / 200;
         else
-            rm->tb_score = -VALUE_MATE + MAX_PLY + 1;
+            rm->tb_score = -VALUE_TB;
     }
 
     return DTZ_SUCCESS;
