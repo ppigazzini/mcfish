@@ -666,8 +666,9 @@ void search_update_all_stats(SearchCtx *ctx,
                      bonus * 1423 / 1024, HIST_LIMIT_CAPTURE);
     }
 
-    if (prev_sq != SQ_NONE && (ss - 1)->move_count == 1 + (int) (ss - 1)->tt_hit
-        && captured_piece(pos) == NO_PIECE) {
+    // A move count of 1 + tt_hit implies a real previous move: a null-move frame and
+    // the root's pad frame both carry 0.
+    if ((ss - 1)->move_count == 1 + (int) (ss - 1)->tt_hit && captured_piece(pos) == NO_PIECE) {
         // Walk from (ss - 1), as upstream's update_continuation_histories(ss - 1, ...).
         search_update_continuation_histories(ss - 1, piece_on(pos, prev_sq), prev_sq,
                                              -malus * 704 / 1024);
