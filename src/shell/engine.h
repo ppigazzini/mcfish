@@ -91,8 +91,8 @@ void engine_ponderhit(void);
 // upstream prints before every go/perft/eval.
 void engine_report_net(void);
 
-// Write the resident net back out for `export_net`. FILENAME is the argument the
-// command carried, or nullptr when it carried none.
+// Answer `export_net`. FILENAME is the argument the command carried, or nullptr when
+// it carried none.
 void engine_export_net(const char *filename);
 
 // Emit the two `info string` lines upstream prints on every `go` (uci.cpp:129-133):

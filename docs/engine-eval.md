@@ -35,9 +35,8 @@ gate battery cover them.
 | [`evaluate.c`](../src/engine/eval/evaluate.c) | the dispatch, the NNUE runtime state, the arena ownership, the scaling, the traces, the classical fallback |
 | [`network.c`](../src/engine/eval/nnue/network.c) | the net object, the load path, the verify report, the forward-pass entry |
 | [`nnue_parse.c`](../src/engine/eval/nnue/nnue_parse.c) | the `.nnue` parse primitives and the transformer's in-memory byte layout |
-| [`nnue_write.c`](../src/engine/eval/nnue/nnue_write.c) | the `.nnue` **write** primitives — the byte sink and the little-endian scalars `export_net` emits through. The mirror of `nnue_parse.c`, and the hazard is the mirroring: a read order and a write order are two statements of one format with nothing in the source relating them, and no gate that reads what the engine CONSUMES can see them diverge. `./build.sh net-roundtrip` is the weld |
 | [`nnue_weight_storage.c`](../src/engine/eval/nnue/nnue_weight_storage.c) | the weight buffers and the loaded-net identity |
-| [`nnue_hash.c`](../src/engine/eval/nnue/nnue_hash.c) | **two families, and only one is consumed.** The u32 ARCHITECTURE hashes (`nnue_network_hash_value` and friends) are built by `combine_hash` over dimensions and constants; the net reader compares them against the file header and the writer emits them. The MurmurHash2-64A CONTENT hashes are what upstream names a shared-memory segment with, and this tree has no such surface — all three have zero callers. That distinction is load bearing: the content hash's tail was sign-extended, faithfully reproducing an upstream defect that collapses 65536 two-byte inputs to 32896 digests, and it was safe to fix precisely BECAUSE nothing reads it. `test_nnue_hash_tail_bytes` pins the census |
+| [`nnue_hash.c`](../src/engine/eval/nnue/nnue_hash.c) | **two families, and only one is consumed.** The u32 ARCHITECTURE hashes (`nnue_network_hash_value` and friends) are built by `combine_hash` over dimensions and constants; the net reader compares them against the file header. The MurmurHash2-64A CONTENT hashes are what upstream names a shared-memory segment with, and this tree has no such surface — all three have zero callers. That distinction is load bearing: the content hash's tail was sign-extended, faithfully reproducing an upstream defect that collapses 65536 two-byte inputs to 32896 digests, and it was safe to fix precisely BECAUSE nothing reads it. `test_nnue_hash_tail_bytes` pins the census |
 | [`nnue_ft.c`](../src/engine/eval/nnue/nnue_ft.c) | the feature-transformer blob layout and its typed accessors |
 | [`nnue_feature.c`](../src/engine/eval/nnue/nnue_feature.c), [`nnue_feature_bb.c`](../src/engine/eval/nnue/nnue_feature_bb.c) | the `K32H3`, `full_threats` and `pp_3wide` index producers |
 | [`nnue_accumulator.c`](../src/engine/eval/nnue/nnue_accumulator.c) | the per-ply accumulator stack, the refresh cache, the transform to the first layer's input |
@@ -572,29 +571,11 @@ the rows below exist for that reason alone.
 
 | step | what it proves here | owned by |
 |---|---|---|
-| `net-roundtrip` | the .nnue **writer**, which every other gate is structurally blind to | this page |
 | `simd-scalar` | that `simd.h`'s two implementations are value-identical | this page |
 | `net` / `net-fetch` | nothing — one reports where the net must be, the other fetches and sha256-verifies it | this page |
 | `test` | that each accumulator update path AGREES with a control, and separately that it RAN | this page |
 | `golden` | the `eval` trace, byte for byte, against a golden derived from the ORACLE | [shell.md](shell.md) |
 | `arch-determinism` | that the tiers, which now run different ALGORITHMS, agree on one node count | [idiomatic-c.md](idiomatic-c.md) |
-
-### `./build.sh net-roundtrip`
-
-Drives `export_net` and compares the exported file with the net in `resources/`,
-byte for byte. That holds the **writer**, which every other gate is structurally
-blind to: the rest of the battery reads only what the engine CONSUMES, and
-`export_net` is not on the eval path — so a writer that drifts from its reader keeps
-the anchor, `simd-scalar` and every golden green.
-
-The shipped net was written by upstream's own exporter, which makes the comparison a
-differential against upstream's bytes rather than against a second derivation: it
-checks every section's byte order, every split point, every component hash and the
-inverse of the tier's SIMD permutation at once.
-
-It writes outside `resources/` — a half-written file there is a net the next run
-loads — refuses a zero-byte subject, and **skips** with a red note when no net is
-present.
 
 ### `./build.sh simd-scalar`
 

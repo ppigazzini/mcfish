@@ -56,20 +56,11 @@ void network_load(const char *root_directory,
 // the message upstream prints for either outcome.
 NetworkVerifyResult network_verify(const char *evalfile_path, size_t evalfile_path_len);
 
-// Carry the outcome of network_save. MESSAGE is the line upstream prints for the
-// outcome, heap-allocated (and nullptr when the allocation failed); release it with
-// network_free_message.
-typedef struct {
-    bool saved;
-    char *message;
-} NetworkSaveResult;
-
-// Write the resident net back out as a .nnue file, as upstream's `export_net` does
-// (network.cpp:111). FILENAME may be nullptr, which means "the default name" and is
-// refused unless the resident net IS the default one -- upstream's rule, kept because
-// a net loaded under another name would otherwise be written over the default file.
-// Refuse with no file touched when no net is resident.
-NetworkSaveResult network_save(const char *filename);
+// Answer `export_net`, which upstream serves by writing out the net embedded in its
+// binary (network.cpp, Network::export_embedded). mcfish embeds none -- load_internal's
+// stub is upstream's NNUE_EMBEDDING_OFF blob -- so the answer is that build's: the line
+// returned, and no file written. FILENAME is ignored, as that build ignores it.
+const char *network_export_embedded(const char *filename);
 
 // Release a NetworkVerifyResult message.
 void network_free_message(char *message);

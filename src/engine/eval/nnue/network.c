@@ -5,7 +5,6 @@
 #include "nnue_hash.h"
 #include "nnue_parse.h"
 #include "nnue_weight_storage.h"
-#include "nnue_write.h"
 #include "simd.h"
 
 #include <stdarg.h>
@@ -91,12 +90,7 @@ static bool read_header(const uint8_t *bytes, size_t len, size_t *offset, Header
 // ---- section parses ----------------------------------------------------------
 
 #if NNUE_TRANSFORM_PACKUS_BITS >= 256
-// State the pack order ONCE, for the load's permutation and the export's inverse.
-//
-// The two are a forward and a backward reading of the same table, in one file
-// deliberately: an export that undid a permutation the load no longer applies would
-// write a net nothing can read, and the only instrument that could see it is
-// `net-roundtrip`. Sharing the table means there is nothing to keep in step.
+// State the pack order the load's permutation applies.
     #if NNUE_TRANSFORM_PACKUS_BITS == 512
 static constexpr size_t PackusOrder[8] = { 0, 2, 4, 6, 1, 3, 5, 7 };
     #else
@@ -127,23 +121,6 @@ static void permute_packus_order(void *data, size_t elem_bytes, size_t count) {
     for (size_t i = 0; i < count * elem_bytes; i += chunk) {
         for (size_t j = 0; j < 8; j++)
             memcpy(buffer + j * block, cursor + i + order[j] * block, block);
-        memcpy(cursor + i, buffer, chunk);
-    }
-}
-
-// Undo permute_packus_order, so `export_net` writes the order the FILE holds rather
-// than the order this build's transform wants. Reading the same table backwards --
-// `out[order[j]] = in[j]` against `out[j] = in[order[j]]` -- is what makes the two
-// inverse whatever the table says; only the 256-bit table happens to be self-inverse.
-static void unpermute_packus_order(void *data, size_t elem_bytes, size_t count) {
-    const size_t *const order = PackusOrder;
-    const size_t block = 8 * elem_bytes;
-    const size_t chunk = 8 * block;
-    unsigned char *cursor = data;
-    unsigned char buffer[8 * 8 * sizeof(int16_t)];
-    for (size_t i = 0; i < count * elem_bytes; i += chunk) {
-        for (size_t j = 0; j < 8; j++)
-            memcpy(buffer + order[j] * block, cursor + i + j * block, block);
         memcpy(cursor + i, buffer, chunk);
     }
 }
@@ -461,168 +438,11 @@ NetworkVerifyResult network_verify(const char *evalfile_path, size_t evalfile_pa
     };
 }
 
-// ---- save --------------------------------------------------------------------
-//
-// The mirror of the parse above, and the ONE consumer of nnue_write.c. It exists
-// because upstream's `export_net` does, and it is the only path in the tree that
-// produces a .nnue rather than reading one -- so nothing else can hold it to the
-// format. `./build.sh net-roundtrip` is what does: it exports the shipped net and
-// compares it byte for byte with the file the loader read.
+// ---- export ------------------------------------------------------------------
 
-// Bound the scratch this walk needs. The regions run to 66 MB and upstream copies
-// the whole transformer to unpermute it (a `make_unique<FeatureTransformer>(*this)`);
-// span the walk instead, because the permutation is contained in 64-element chunks
-// and every region count here is a multiple of one. 256 KiB is a whole number of
-// chunks at every element width, and it is also >= the largest affine weight array,
-// so one buffer serves both walks.
-enum { SAVE_SPAN_BYTES = 1u << 18 };
-
-// Copy N elements starting at FIRST out of a resident feature-transformer region,
-// undoing the load-time permutation on the builds that applied one. Every region the
-// transformer holds is permuted at load, so every span is unpermuted here. FIRST and N
-// must be multiples of the 64-element permutation chunk, which every region boundary
-// and every span below is.
-static void
-save_span(uint8_t *scratch, const uint8_t *region, size_t elem_bytes, size_t first, size_t n) {
-    memcpy(scratch, region + first * elem_bytes, n * elem_bytes);
-#if NNUE_TRANSFORM_PACKUS_BITS >= 256
-    unpermute_packus_order(scratch, elem_bytes, n);
-#endif
-}
-
-// Emit a raw int8 region: the threat, pp and psq weight blocks, which the file stores
-// as plain bytes with no byte order to apply.
-static void
-save_raw_i8(NnueWriter *w, const uint8_t *region, size_t first, size_t count, uint8_t *scratch) {
-    for (size_t done = 0; done < count && w->ok;) {
-        const size_t n = count - done < SAVE_SPAN_BYTES ? count - done : (size_t) SAVE_SPAN_BYTES;
-        save_span(scratch, region, 1, first + done, n);
-        nnue_write_bytes(w, scratch, n);
-        done += n;
-    }
-}
-
-// Emit an int16 region little-endian: the biases, which the storage holds in host
-// order.
-static void save_i16(NnueWriter *w, const uint8_t *region, size_t count, uint8_t *scratch) {
-    const size_t span = SAVE_SPAN_BYTES / sizeof(int16_t);
-    for (size_t done = 0; done < count && w->ok; done += span) {
-        const size_t n = count - done < span ? count - done : span;
-        save_span(scratch, region, sizeof(int16_t), done, n);
-        nnue_write_i16_le(w, (const int16_t *) (const void *) scratch, n);
-    }
-}
-
-// Write the feature transformer in the file's own order, which is
-// nnue_parse_feature_transformer's read order: the component hash, then biases, the
-// threat weights, the pp weights, and finally the psq weights. The concatenated threat
-// region is split at the same boundary the parse joined it on.
-static void save_feature_transformer(NnueWriter *w, const uint8_t *ft, uint8_t *scratch) {
-    nnue_write_u32_le(w, nnue_feature_transformer_hash_value());
-
-    save_i16(w, ft + NNUE_FT_BIASES_OFF, NNUE_FT_BIASES_COUNT, scratch);
-
-    save_raw_i8(w, ft + NNUE_FT_THREAT_WEIGHTS_OFF, 0, NNUE_FT_THREAT_ONLY_WEIGHTS_COUNT, scratch);
-    save_raw_i8(w, ft + NNUE_FT_THREAT_WEIGHTS_OFF, NNUE_FT_THREAT_ONLY_WEIGHTS_COUNT,
-                NNUE_FT_PAIR_ONLY_WEIGHTS_COUNT, scratch);
-
-    save_raw_i8(w, ft + NNUE_FT_WEIGHTS_OFF, 0, NNUE_FT_PSQ_WEIGHTS_COUNT, scratch);
-}
-
-// Write one bucket's three affine layers: the stack's component hash, then each
-// layer's biases little-endian and its weights back in FILE order. The weights are
-// held under the SSSE3 scramble, so the walk indexes through it exactly as upstream's
-// `weights[get_weight_index(i)]` does -- the same expression the parse writes through,
-// read the other way.
-static void save_layer_stack(NnueWriter *w, size_t bucket, uint8_t *scratch) {
-    nnue_write_u32_le(w, nnue_architecture_hash_value());
-
-    for (size_t idx = 0; idx < NNUE_LAYERS_PER_STACK && w->ok; ++idx) {
-        const NnueLayerDims dims = nnue_layer_dims(idx);
-        const size_t bb = nnue_layer_biases_bytes(idx);
-        const size_t wb = nnue_layer_weights_bytes(idx);
-        const uint8_t *const biases = nnue_layer_ptr(bucket, idx, NNUE_LAYER_BIASES);
-        const uint8_t *const weights = nnue_layer_ptr(bucket, idx, NNUE_LAYER_WEIGHTS);
-        if (biases == nullptr || weights == nullptr) {
-            w->ok = false;
-            return;
-        }
-
-        nnue_write_i32_le(w, (const int32_t *) (const void *) biases, bb / sizeof(int32_t));
-
-        for (size_t i = 0; i < wb; ++i)
-            scratch[i] = weights[nnue_weight_index_scrambled(i, dims.padded_input_dimensions,
-                                                             dims.output_dimensions)];
-        nnue_write_bytes(w, scratch, wb);
-    }
-}
-
-NetworkSaveResult network_save(const char *filename) {
-    size_t current_len = 0;
-    (void) nnue_nn_current(&current_len);
-    if (current_len == 0 || nnue_ft_ptr() == nullptr) {
-        return (NetworkSaveResult) {
-            .saved = false,
-            .message = alloc_message("Failed to export a net. No network file is currently "
-                                     "loaded. Please load a network file first."),
-        };
-    }
-
-    // Upstream's rule, and the reason it has one: with no filename the net is written
-    // to the DEFAULT name, so a net loaded under another name would silently overwrite
-    // the default file with different weights (network.cpp:122).
-    const bool current_is_default = nnue_equal_current_name(
-      NETWORK_DEFAULT_EVAL_FILE_NAME, sizeof(NETWORK_DEFAULT_EVAL_FILE_NAME) - 1);
-    if (filename == nullptr && !current_is_default) {
-        return (NetworkSaveResult) {
-            .saved = false,
-            .message = alloc_message("Failed to export a net. A non-embedded net can only be "
-                                     "saved if the filename is specified"),
-        };
-    }
-
-    const char *const actual = filename != nullptr ? filename : NETWORK_DEFAULT_EVAL_FILE_NAME;
-
-    uint8_t *const scratch = malloc(SAVE_SPAN_BYTES);
-    FILE *const out = scratch != nullptr ? fopen(actual, "wb") : nullptr;
-    bool saved = false;
-    if (out != nullptr) {
-        NnueWriter w = { .out = out, .ok = true };
-
-        size_t description_len = 0;
-        const char *const description = nnue_nn_description(&description_len);
-
-        nnue_write_u32_le(&w, NNUE_VERSION);
-        nnue_write_u32_le(&w, nnue_network_hash_value());
-        nnue_write_u32_le(&w, (uint32_t) description_len);
-        nnue_write_bytes(&w, description, description_len);
-
-        // The layer-stack table, in nnue_parse_layer_stack_table's order.
-        const NnueLayerStackTable *const table = nnue_layer_stack_table();
-        nnue_write_u32_le(&w, NNUE_LAYER_STACK_TABLE_HASH);
-        nnue_write_u32_le(&w, NNUE_RAW_LAYER_STACKS);
-        nnue_write_u32_le(&w, table->stored);
-        for (size_t s = 0; s < NNUE_RAW_LAYER_STACKS; ++s) {
-            const uint8_t le[2] = { (uint8_t) table->fallback[s],
-                                    (uint8_t) (table->fallback[s] >> 8) };
-            nnue_write_bytes(&w, le, sizeof le);
-        }
-
-        save_feature_transformer(&w, nnue_ft_ptr(), scratch);
-        for (size_t bucket = 0; bucket < table->stored && w.ok; ++bucket)
-            save_layer_stack(&w, bucket, scratch);
-
-        // Close before reporting: the last megabytes are still in the stdio buffer
-        // until it is flushed, so a full disk is a failure this would otherwise miss.
-        saved = w.ok && fclose(out) == 0;
-    }
-    free(scratch);
-
-    return (NetworkSaveResult) {
-        .saved = saved,
-        .message = saved ? alloc_message("Network saved successfully to %s", actual)
-                         : alloc_message("Failed to export a net"),
-    };
+const char *network_export_embedded(const char *filename) {
+    (void) filename;
+    return "No embedded network to export";
 }
 
 // ---- forward pass ------------------------------------------------------------

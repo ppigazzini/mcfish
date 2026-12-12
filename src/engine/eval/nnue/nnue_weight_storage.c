@@ -25,10 +25,10 @@ static bool NnInitialized = false;
 static char NnCurrent[NNUE_NAME_MAX + 1];
 static size_t NnCurrentLen = 0;
 
-// Hold the description at its OWN length, not a fixed one. It is the header field
-// `export_net` writes back, so a cap here is a cap on what a net can round-trip
-// through: upstream keeps a std::string, the shipped net's is 84 bytes, and nothing
-// bounds the next one. The cap was invisible for as long as nothing read this back.
+// Hold the description at its OWN length, not a fixed one, as upstream keeps it in a
+// std::string (EvalFile::netDescription): the shipped net's is 84 bytes, and nothing
+// bounds the next one. Upstream reads it back nowhere since its export stopped
+// re-serialising the net (5266764b1), and keeps it anyway; so does this tree.
 static char *NnDescription = nullptr;
 static size_t NnDescriptionLen = 0;
 static char NnNoDescription[1] = { '\0' };

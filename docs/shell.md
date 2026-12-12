@@ -230,7 +230,7 @@ is why `strtok` is usable at all.
 | `eval` | Print the evaluation trace via `evaluate_trace`. |
 | `compiler` | Print the clang or gcc version and `__STDC_VERSION__` the binary was built with. |
 | `ponderhit` | Clear the ponder flag, so a `go ponder` search begins enforcing its time limits. |
-| `export_net [file]` | Write the resident net back out as a `.nnue`, through `engine_export_net`. One token of argument, as upstream reads it, so a path with a space in it is cut at the space. With no argument the net goes to the build's default name, which is refused unless the resident net **is** that one — otherwise a net loaded under another name would overwrite the default file. Refused with `Failed to export a net. No network file is currently loaded.` when none is resident, which mcfish reaches more often than upstream: upstream embeds a net and this port embeds none. Gated by `./build.sh net-roundtrip`. |
+| `export_net [file]` | Print `No embedded network to export` and write nothing. Upstream writes out the net embedded in its binary (`5266764b1`), whatever net is loaded; this port embeds none, so it answers as upstream's `NNUE_EMBEDDING_OFF` build does. One token of argument is read, as upstream reads it, and ignored. |
 | `help`, `--help`, `license`, `--license` | Print upstream's blurb, byte for byte — including its blank first and last lines, and its own name. The text is a citation of the project this is a clone of and points at that project's README; the identity line `uci_loop` prints is the one place the port names itself. |
 | a blank line, or one whose first word starts with `#` | Nothing at all — not even the drain. Upstream hangs every arm off `!token.empty() && token[0] != '#'`, so a commented script can be piped at the engine; the shell returns before `engine_end_search`, so a comment between two `go` lines cannot end a search either. |
 | anything else | Print `Unknown command: '<line>'. Type help for more information.`, quoting the **whole line** as typed — indent included — not the first word. |
@@ -255,8 +255,8 @@ search out rather than racing it — which also keeps a batch of back-to-back `g
 lines each running to completion, in order. Only the four during-search commands skip
 that drain.
 
-`setoption` and `export_net` go one step further and STOP the search, bounded or
-not, before the drain, as upstream's `apply_idle` does: an option a non-conforming
+`setoption` goes one step further and STOPS the search, bounded or not, before the
+drain, as upstream's `apply_idle` does: an option a non-conforming
 GUI pushes mid-search applies now, and never changes under a search still reading
 it. A script that wants a bounded search to finish before an option changes sends
 something that waits it out first -- `ucinewgame` does, which is what
@@ -592,7 +592,6 @@ output no golden can pin.
 | `speedtest-check` | the `speedtest` command, whose every number is a property of the machine | this page |
 | `async-check` | the interrupted-search path, which no byte-golden can hold | this page |
 | `signature` | that the command loop still drives the same search — `benchmark.c` goes through `uci_execute`, so the anchor measures the shipped dispatcher | [engine-search.md](engine-search.md) |
-| `net-roundtrip` | `export_net`, the one command whose output no other gate reads | [engine-eval.md](engine-eval.md) |
 | `tb` | the `d` command's tablebase lines, and the four Syzygy options | [tablebases.md](tablebases.md) |
 
 ### The golden-diff harness
@@ -737,13 +736,13 @@ meet when it is waited out, and that a `ucinewgame` arriving during one does NOT
 stop it, asserted on the node count. The wedge was upstream's own defect until its
 `apply_idle` -- its `setoption` waited for a search only the UCI thread can stop,
 and that thread was inside `setoption` -- and stopping the search is upstream's
-fix and this tree's, for those two commands only: every other command still waits
-a bounded search out, which the `ucinewgame` invariant holds.
+fix and this tree's, for that command only: every other command still waits a
+bounded search out, which the `ucinewgame` invariant holds.
 
 The last three are the remaining HANG shapes from the upstream defect register, each
 closed in this tree's code and reached by no gate until they were added: an
-`export_net` arriving during a live search (upstream destroys the network replicas
-under its own workers), a `go movetime 0` — which is an UNBOUNDED search here, because
+`export_net` arriving during a live search (upstream rebuilt the network replicas
+under its own workers for it until `5266764b1`), a `go movetime 0` — which is an UNBOUNDED search here, because
 zero means absent everywhere below the parse — being stoppable, and a CRITICAL ERROR
 raised mid-search exiting rather than hanging on a join, with `SyzygyPath` set so the
 workers may be inside a probe. None of the three changes an answer; each one stops

@@ -49,13 +49,11 @@ void engine_nnue_report(void) {
     EmitLine(line);
 }
 
-// Announce the export on the PLAIN line sink, not the info one: upstream writes all
-// four outcomes with sync_cout, so a GUI sees a bare line rather than `info string`.
+// Announce the export on the PLAIN line sink, not the info one: upstream writes every
+// outcome with sync_cout, so a GUI sees a bare line rather than `info string`.
 void engine_nnue_export(const char *filename) {
-    char *const message = eval_nnue_save(filename);
     if (EmitLine != nullptr)
-        EmitLine(message != nullptr ? message : "Failed to export a net");
-    eval_nnue_free_message(message);
+        EmitLine(eval_nnue_export(filename));
 }
 
 // Refuse to run without a usable net, as upstream does (nnue/network.cpp:165-187,

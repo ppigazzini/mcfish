@@ -34,8 +34,7 @@ bool nnue_is_initialized(void);
 
 // Record the name and description of the net just loaded. The NAME is truncated to
 // the fixed 256-byte buffer, as the EvalFile option itself is; the DESCRIPTION is
-// kept whole, because `export_net` writes it back into the header and a truncation
-// there would be a net that cannot round-trip.
+// kept whole, as upstream's std::string keeps it.
 void nnue_set_loaded_state(const char *current,
                            size_t current_len,
                            const char *description,

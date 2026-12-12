@@ -121,7 +121,7 @@ describe checks that are worse than absent.
 | **oracle** | whatever decides that an observed result is correct | the pristine upstream build, `tools/perft.table`, a sanitizer report, or nothing at all |
 | **differential testing** | drive two implementations with one input and diff | `upstream-parity`, `upstream-transcript`, `golden-audit`, and [`../tools/upstream_nodes.py`](../tools/upstream_nodes.py) over random legal positions |
 | **characterization test** | pins *current* behaviour, and is explicitly not a correctness claim | every `tools/*.golden`, which is why one re-derived from mcfish rather than from the oracle proves only that mcfish still agrees with itself |
-| **metamorphic relation** | a property relating two runs, rather than a pinned value | `net-roundtrip`: write the resident net out, and require the bytes back. `simd-scalar`: two implementations of the same kernel, one anchor |
+| **metamorphic relation** | a property relating two runs, rather than a pinned value | `simd-scalar`: two implementations of the same kernel, one anchor |
 | **implicit oracle** | needs no reference, because some outcomes are wrong on their face | ASan and UBSan on the `test` step, and the fuzz steps, where the finding is the crash |
 | **mutation testing** | inject the defect, and require the check to go red | `negative-control` is the automated form, one mutant per gate; the "seen to fail" table in a gate's commit body is the by-hand one, and [type-design.md](type-design.md) states it as a step of adding a type |
 | **lost test** | a test that exists and is in no suite the build runs | a `.c` in neither `SOURCES` array, and a `.uci` case in no property row. Both have their own gate here for exactly this reason |

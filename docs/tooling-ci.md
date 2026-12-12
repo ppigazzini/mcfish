@@ -144,7 +144,6 @@ does not carry the step, are both findings.
 | `tsan` | rebuilds `ENGINE_SOURCES` + the test binary under ThreadSanitizer and runs it | the thread pool's happens-before edges. Out of `parity`: its own build, roughly triples the suite. | [multithreading.md](multithreading.md) |
 | `tsan-search [depth] [threads]` | builds the **whole engine** under ThreadSanitizer and drives one `go` through the UCI front end | races in the SEARCH, which `tsan` cannot see, at a peak thread count it samples rather than assumes. | [multithreading.md](multithreading.md) |
 | `signature` | runs the default `bench` (a bare `engine bench` — the full position list at depth 13, `Hash 16`, one `ucinewgame`), compares the node total to [`../tools/signature.golden`](../tools/signature.golden) | that no edit changed search behaviour unintentionally | this page |
-| `net-roundtrip` | drives `export_net` and compares the exported file with the net in `resources/`, byte for byte | the .nnue **writer**, which every other gate is structurally blind to — nothing else in the battery reads what the engine WRITES. | [engine-eval.md](engine-eval.md) |
 | `speedtest-check` | drives `speedtest 1 8 1` and reads the report back | the `speedtest` command, every number in which is a property of the machine and so can never be a golden. | [shell.md](shell.md) |
 | `perft` | drives every row of [`../tools/perft.table`](../tools/perft.table) through the UCI front end | move generation totality, against counts that are facts about chess rather than a golden. | [engine-board.md](engine-board.md) |
 | `golden` | diffs each `tools/cases/*.uci` transcript against its `.golden` | the observable UCI surface, byte for byte after normalization. | [shell.md](shell.md) |
@@ -261,8 +260,8 @@ do not remove the bound.**
 `parity` runs, in this order: `build`, `zone-check`, `fmt`, `docs-lint`, `shellcheck`,
 `cite-check`, `type-check`, `fixture-coverage`, `lane-coverage`, `golden-coverage`,
 `tools-smoke`, `test`,
-`signature`, `net-roundtrip`, `speedtest-check`, `simd-scalar`, `perft`, `golden`, `tb`,
-`malformed`, `attribution`.
+`signature`, `speedtest-check`, `simd-scalar`, `perft`, `golden`, `tb`, `malformed`,
+`attribution`.
 
 `tools/tb.golden` is **oracle-derived**: `./build.sh tb-update` regenerates it by
 running the pristine upstream binary over the same battery, never mcfish. It pins
@@ -276,8 +275,8 @@ on. Gating that would be fake parity. See [`../tools/GOLDEN_PROVENANCE.md`](../t
 ### A skipped gate is not a passing gate
 
 `fmt` exits 127 when `clang-format` is absent and `shellcheck` when neither a
-pinned binary nor `uvx` is reachable; `signature`, `net-roundtrip` and
-`simd-scalar` do the same when no NNUE net is reachable. `parity` treats each as *skipped*, keeps
+pinned binary nor `uvx` is reachable; `signature` and `simd-scalar` do the same
+when no NNUE net is reachable. `parity` treats each as *skipped*, keeps
 going, and then **names every skipped gate in its summary line** — because
 "parity passed" printed over a silently absent linter, or over an anchor nobody
 actually checked, is exactly how a gate rots into decoration. Those five are the
@@ -534,7 +533,7 @@ Runs on every push and PR, with eight jobs:
   is attributable to a commit rather than to a floating runner image.
 
   It fetches two RESOURCES first, and both are best effort by design: the NNUE net
-  (cached; without it `signature`, `net-roundtrip` and `simd-scalar` skip) and the
+  (cached; without it `signature` and `simd-scalar` skip) and the
   Syzygy tables, `tb-fetch 5` — the 26 KB 3-man set, without which `tb` and
   `malformed` narrow, and the 24 MB 5-man one that `tb-cursed` needs. Neither is
   this project's dependency to be held hostage by, so a mirror that is down costs

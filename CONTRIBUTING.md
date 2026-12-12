@@ -58,7 +58,6 @@ read the tree rather than run the engine, so they fail in seconds:
 | `tools-smoke` | every tool no other lane invokes still runs and prints its interface |
 | `test` | the unit + property suite passes under ASan+UBSan |
 | `signature` | `bench` reproduces `tools/signature.golden` |
-| `net-roundtrip` | `export_net` returns the net byte-identical — the only gate on the WRITING side of the format |
 | `speedtest-check` | `speedtest` still produces a report of the shape its consumers read |
 | `simd-scalar` | the scalar SIMD fallback reproduces the same anchor as the vector path |
 | `perft` | the reference positions in `tools/perft.table` match |

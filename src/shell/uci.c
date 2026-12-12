@@ -642,11 +642,11 @@ static bool execute(char *line) {
     // an unbounded one is stopped so the command cannot hang behind an endless search.
     // The during-search commands above have already returned.
     //
-    // `setoption` and `export_net` go further and stop the search outright, bounded or
-    // not, before they apply (uci.cpp apply_idle): a non-conforming GUI that sends one
-    // mid-search gets the option applied now rather than after the search's natural
-    // end, and the option never changes under a search still reading it.
-    if (strcmp(cmd, "setoption") == 0 || strcmp(cmd, "export_net") == 0)
+    // `setoption` goes further and stops the search outright, bounded or not, before it
+    // applies (uci.cpp apply_idle): a non-conforming GUI that sends one mid-search gets
+    // the option applied now rather than after the search's natural end, and the option
+    // never changes under a search still reading it.
+    if (strcmp(cmd, "setoption") == 0)
         engine_stop();
     engine_end_search();
 
@@ -687,10 +687,9 @@ static bool execute(char *line) {
         // appears, so it is spelled here and in speedtest.c's two echo lines.
         speedtest_run(args);
     } else if (strcmp(cmd, "export_net") == 0) {
-        // One token, as `is >> filename` reads (uci.cpp:165-172): a path with a space
+        // One token, as `is >> filename` reads (uci.cpp:160-168): a path with a space
         // in it is cut at the space on both engines, and no argument at all means the
-        // default name -- which the net policy then refuses unless the resident net IS
-        // the default one.
+        // default name.
         const char *file = strtok(args, " \t\n");
         engine_export_net(file);
     } else if (strcmp(cmd, "--help") == 0 || strcmp(cmd, "help") == 0
