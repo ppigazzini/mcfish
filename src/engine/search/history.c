@@ -127,10 +127,10 @@ void history_clear(Histories *h, size_t numa_thread_idx, size_t numa_total) {
     // concurrently, and they go through a plain int16 view -- NOT the `_Atomic`
     // element access -- so the loop vectorizes into broadcast stores. An atomic store
     // does not vectorize, and that alone left this clear ~2.7x upstream's. A
-    // CorrectionBundle is COLOR_NB * 4 contiguous int16, so a page range [lo, hi) is
-    // the flat int16 range [lo * COLOR_NB * 4, hi * COLOR_NB * 4) -- one contiguous
-    // fill, not a length-8 inner loop the cost model refuses to vectorize.
-    enum { CORR_INTS_PER_PAGE = COLOR_NB * 4 };
+    // CorrectionBundle is COLOR_NB * 5 contiguous int16, so a page range [lo, hi) is
+    // the flat int16 range [lo * COLOR_NB * 5, hi * COLOR_NB * 5) -- one contiguous
+    // fill, not a short inner loop the cost model refuses to vectorize.
+    enum { CORR_INTS_PER_PAGE = COLOR_NB * CORR_STATS_PER_BUNDLE };
     size_t lo, hi;
     stripe(sh->corr_size, numa_thread_idx, numa_total, &lo, &hi);
     int16_t *const corr = (int16_t *) (void *) sh->correction_history;
@@ -167,7 +167,7 @@ void history_update_correction(Histories *h,
                                int bonus) {
     const StateInfo *const st = pos->st;
 
-    shared_stats_update(corr_pawn_entry(h, st, us), bonus, HIST_LIMIT_CORRECTION);
+    shared_stats_update(corr_pawn_entry(h, pos, us), bonus, HIST_LIMIT_CORRECTION);
     shared_stats_update(corr_minor_entry(h, st, us), bonus * 150 / 128, HIST_LIMIT_CORRECTION);
     shared_stats_update(corr_nonpawn_white_entry(h, st, us), bonus * 186 / 128,
                         HIST_LIMIT_CORRECTION);

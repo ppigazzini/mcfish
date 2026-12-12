@@ -972,7 +972,7 @@ void pos_do_move(Position *pos,
         __builtin_prefetch(
           &pawn_history_row(history, new_st->pawn_key)[(size_t) pc * SQUARE_NB + (size_t) to], 0,
           3);
-        __builtin_prefetch(corr_pawn_entry(history, new_st, them), 0, 3);
+        __builtin_prefetch(corr_pawn_hint(history, new_st, them), 0, 3);
         __builtin_prefetch(corr_minor_entry(history, new_st, them), 0, 3);
         __builtin_prefetch(corr_nonpawn_white_entry(history, new_st, them), 0, 3);
         __builtin_prefetch(corr_nonpawn_black_entry(history, new_st, them), 0, 3);

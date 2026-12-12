@@ -219,28 +219,32 @@ typedef struct {
     SharedStat v;
 } CorrNonPawnBlackStat;
 
+// The pawn counter is split on whether any queen is on the board, as upstream's
+// `pawn[2]` is (history.h CorrectionBundle): one pawn structure corrects differently
+// with queens on and off. Its index is part of what the pawn accessor reads itself.
 typedef struct {
-    CorrPawnStat pawn;
+    CorrPawnStat pawn[2];
     CorrMinorStat minor;
     CorrNonPawnWhiteStat nonpawn_white;
     CorrNonPawnBlackStat nonpawn_black;
 } CorrectionBundle;
 
-// Wrapping must not move a byte: `shared_histories_clear` zeroes the whole
+// Wrapping must not move a byte: `shared_histories_clear` fills the whole
 // correction array through a single `int16_t *`, which is only valid while the
-// bundle is exactly four counters end to end.
-static_assert(sizeof(CorrectionBundle) == 4 * sizeof(SharedStat),
-              "a correction bundle is four counters, unpadded");
+// bundle is exactly five counters end to end.
+enum { CORR_STATS_PER_BUNDLE = 5 };
+static_assert(sizeof(CorrectionBundle) == CORR_STATS_PER_BUNDLE * sizeof(SharedStat),
+              "a correction bundle is five counters, unpadded");
 static_assert(alignof(CorrectionBundle) == alignof(SharedStat),
               "wrapping a counter must not change its alignment");
 static_assert(offsetof(CorrectionBundle, pawn) == 0 * sizeof(SharedStat),
-              "the pawn counter leads the bundle");
-static_assert(offsetof(CorrectionBundle, minor) == 1 * sizeof(SharedStat),
-              "the minor counter is second");
-static_assert(offsetof(CorrectionBundle, nonpawn_white) == 2 * sizeof(SharedStat),
-              "the white non-pawn counter is third");
-static_assert(offsetof(CorrectionBundle, nonpawn_black) == 3 * sizeof(SharedStat),
-              "the black non-pawn counter is fourth");
+              "the two pawn counters lead the bundle");
+static_assert(offsetof(CorrectionBundle, minor) == 2 * sizeof(SharedStat),
+              "the minor counter is third");
+static_assert(offsetof(CorrectionBundle, nonpawn_white) == 3 * sizeof(SharedStat),
+              "the white non-pawn counter is fourth");
+static_assert(offsetof(CorrectionBundle, nonpawn_black) == 4 * sizeof(SharedStat),
+              "the black non-pawn counter is fifth");
 
 // Hold the tables the workers of ONE NUMA node share: the key-indexed correction and
 // pawn tables, whose sizes scale with that node's thread count, and the continuation
@@ -352,7 +356,7 @@ static inline SharedStat *pawn_history_row(Histories *h, Key pawn_key) {
 // has bit 0 clear and the reader xors the side to move into it, so that bit selects
 // between two adjacent bundles and the bits above it select the pair: row (key >> 1)
 // of this [rows][COLOR_NB] table, column US, with rows = upstream's size / 2.
-// NOT for call sites: the four counters in the row are selected by four DIFFERENT
+// NOT for call sites: the counters in the row are selected by four DIFFERENT
 // keys, so a caller that picks the row and the field separately can pair them
 // wrongly. Use the four accessors below, each of which reads its own key and its own
 // field.
@@ -376,8 +380,22 @@ static inline CorrectionBundle *corr_row(Histories *h, Key key, Color us) {
 // C leaves `corr_row` visible. What this does NOT close is stated in
 // docs/type-design.md: all four accessors share a signature, so they remain
 // swappable for each other, and only the bench signature catches that.
-static inline SharedStat *corr_pawn_entry(Histories *h, const StateInfo *st, Color us) {
-    return &corr_row(h, st->pawn_key, us)->pawn.v;
+//
+// The pawn accessor takes the POSITION, not its StateInfo: its counter is chosen by
+// the pawn key AND by whether a queen is on the board (search.cpp correction_value,
+// `pawn[bool(pos.pieces(QUEEN))]`), and both are read here so neither is a parameter.
+static inline SharedStat *corr_pawn_entry(Histories *h, const Position *pos, Color us) {
+    return &corr_row(h, pos->st->pawn_key, us)->pawn[pos->by_type[QUEEN] != 0].v;
+}
+// Return the address to PREFETCH for the pawn counter: the start of its bundle, which
+// both queen counters share, so the make need not test for queens to issue the hint
+// (upstream prefetches `&pawn_correction_entry(*this)`, the bundle). A `const void *`,
+// so it cannot be read as a counter. One bundle in 32 starts on a line's last two
+// bytes and keeps `pawn[1]` on the next line; prefetching both counters to cover it
+// measured +0.008% sse41 and +0.019% avx512icl on instructions for a locality gain
+// no instrument here can price.
+static inline const void *corr_pawn_hint(Histories *h, const StateInfo *st, Color us) {
+    return corr_row(h, st->pawn_key, us);
 }
 static inline SharedStat *corr_minor_entry(Histories *h, const StateInfo *st, Color us) {
     return &corr_row(h, st->minor_piece_key, us)->minor.v;

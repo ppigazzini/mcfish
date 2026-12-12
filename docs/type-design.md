@@ -214,6 +214,8 @@ Two changes close it, and the second is what makes it a compile error:
 
 - Four accessors, each reading its own key out of the `StateInfo` **and** its own
   field. Neither half is a parameter, so a call site holds nothing to transpose.
+  The pawn counter is split on whether a queen is on the board, so its accessor
+  takes the `Position` and reads that bit too.
 - Each field has its **own struct type**. In Zig or Rust the row lookup could be
   made private and the accessors would be enough; C has no module privacy inside a
   header, so `corr_row` stays visible and only incompatible field types stop the

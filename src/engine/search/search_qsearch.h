@@ -50,7 +50,7 @@ static inline int search_correction_value(Histories *h, const Position *pos, con
     const Color us = pos->side_to_move;
     const StateInfo *const st = pos->st;
 
-    const int pcv = shared_stat_load(corr_pawn_entry(h, st, us));
+    const int pcv = shared_stat_load(corr_pawn_entry(h, pos, us));
     const int micv = shared_stat_load(corr_minor_entry(h, st, us));
     const int wnpcv = shared_stat_load(corr_nonpawn_white_entry(h, st, us));
     const int bnpcv = shared_stat_load(corr_nonpawn_black_entry(h, st, us));
