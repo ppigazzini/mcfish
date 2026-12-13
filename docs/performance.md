@@ -13,14 +13,16 @@ decides a COST, which no gate here blocks a merge on.
 Ten tools in `tools/` that measure a HOST rather than gating a value. They
 measure the host they run on, and a shared, thermally-uncontrolled CI runner
 cannot carry a performance verdict — so they are deliberately kept out of
-`parity` and out of the workflows. Only one has a `build.sh` step at all:
+`parity`, and out of the workflows bar one: `valgrind.sh`, whose memcheck verdict
+is not a host measurement, is what the parity workflow's `valgrind` job runs.
+Only one has a `build.sh` step at all:
 `counter-validate` drives `perf_counter_validate.c`, and it is LOCAL for the
 same reason.
 
 | Tool | Answers |
 | --- | --- |
 | [`../tools/nps_ab.sh`](../tools/nps_ab.sh) | **the headline speed ratio** — each engine's own search clock, interleaved, paired, order-alternating. The number that predicts Elo |
-| [`../tools/perf_callgrind.sh`](../tools/perf_callgrind.sh) | deterministic instructions, D refs and cache misses — **sse41 only** |
+| [`../tools/perf_callgrind.sh`](../tools/perf_callgrind.sh) | deterministic instructions, D refs and cache misses — **avx2 and below**: callgrind implements no AVX-512 |
 | [`../tools/perf_counters.sh`](../tools/perf_counters.sh) | instructions AND cycles/IPC/cache-misses/branch-misses, on **every** arch tier |
 | [`../tools/perf_sample.sh`](../tools/perf_sample.sh) | which SYMBOL burns the cycles — a `perf record` with no `perf`, every tier |
 | [`../tools/perf_fingerprint.py`](../tools/perf_fingerprint.py) | per-function attribution, and the call-count parity test |
@@ -53,8 +55,8 @@ parity while a 13% gap sits in front of it.
 `perf_counters.sh` drives both binaries interleaved over hardware counters
 (`perf_event_open`, so the absent `perf` CLI does not matter), pinned to one core,
 and reports the **median of per-round paired ratios**. It is the only tool here
-that reads instructions at avx2 and at the AVX-512 tiers — where callgrind SIGILLs on
-the EVEX prefix — and the only one that can *see* an IPC gap rather than infer one.
+that reads instructions at the AVX-512 tiers — where callgrind SIGILLs on the EVEX
+prefix — and the only one that can *see* an IPC gap rather than infer one.
 
 **The workload is a precondition, and it is enforced on every round, not just the
 first.** Both modes parse `Nodes searched` out of each run and refuse to report if
@@ -72,8 +74,8 @@ whether an instruction-count difference is a difference in WORK. An x86 instruct
 not a unit of work — a folded load-op, a load-op-store and a wide vector op each retire
 as one instruction and dispatch as two or more — so when the instruction and macro-op
 columns disagree, the instruction ratio is measuring spelling and no conclusion drawn
-from it survives. (On this repo's spine pair they agree: 1.015 vs 1.024 ops/instr, so
-mcfish's instruction count really is its work.)
+from it survives. (On the spine pair of the standing below they agreed: 1.015 vs 1.024
+ops/instr, so mcfish's instruction count was its work.)
 
 An IPC gap is USUALLY two things, and the tool reports both so the split is read
 rather than guessed: **cache misses and branch misses**. When it is neither — as on
@@ -81,7 +83,7 @@ the spine comparison above — the tool has no answer, and the honest response i
 so rather than to reach for a counter whose meaning has not been validated. A branch miss costs ~15–20
 cycles and is invisible to the instruction count *and* to the miss rate, so a cycle
 deficit that neither column explains is a prediction gap — and the only tool that can
-attribute one to a call site is callgrind `--branch-sim=yes`, at sse41. For a change gated behind `__AVX512F__`, A/B the 128- and 64-lane native
+attribute one to a call site is callgrind `--branch-sim=yes`, at avx2 or below. For a change gated behind `__AVX512F__`, A/B the 128- and 64-lane native
 binaries directly: the paired ratio cancels the thermal spread that makes a lone
 cycles reading lie (a 128-lane transform that reads +3% cycles against the oracle in
 one batch reads a flat 1.000 in a direct 12-round pair).
@@ -89,7 +91,7 @@ one batch reads a flat 1.000 in a direct 12-round pair).
 **Every ratio but instructions needs its own floor quoted beside it.** The five axes
 do not share one: instructions is exact and the four efficiency axes spread over
 more than an order of magnitude between tightest and widest, so one reading can be a
-result on one axis and noise on another. The floors are **TBD** — they are a
+result on one axis and noise on another. No floor is a constant: each is a
 property of the box's state at that moment, not of the host, and a control taken
 right after a heavy build reads far wider than a settled one. Derive them next to
 the comparison they floor, never once at the start of a session, and discard the
@@ -113,10 +115,9 @@ Tool-shape traps, each paid for:
   With `bench` passed twice the engine errors out after startup and the profile
   reads as a plausible startup-only run.
 - `perf-budget` measures the **existing** `build/mcfish`. The content-hash rebuild
-  below now catches a stale `MCFISH_ARCH` automatically — `CFLAGS_ARCH` is part of
-  the hashed command, so switching tiers is a stamp mismatch and triggers a
-  rebuild before the measurement runs, closing the fake-regression trap this
-  bullet used to warn about by hand. What it does not save you from is a rebuild
+  below catches a stale `MCFISH_ARCH` — `CFLAGS_ARCH` is part of the hashed
+  command, so switching tiers is a stamp mismatch and triggers a rebuild before
+  the measurement runs. What it does not save you from is a rebuild
   landing *inside* the timed step and leaving the machine hot — run
   `./build.sh build` deliberately beforehand for that reason alone.
 - **A budget only covers the workload it runs, and this one has a hole with a
@@ -125,8 +126,8 @@ Tool-shape traps, each paid for:
   `perf-budget`'s figure entirely — a bound placed inside the decoder is free
   according to it, which is not the same as being free. `perf-budget-tb` measures a
   probing workload against its own `<tier>+syzygy` row, and it is not a hypothetical
-  gap: the first change to land after it went in cost **+7,359,682 instructions,
-  +0.13%**, on the probing workload while `perf-budget` stayed green, because a
+  gap: the first change to land after it went in (`e389e63f`) cost **+7,359,682
+  instructions, +0.13%**, on the probing workload while `perf-budget` stayed green, because a
   4200-byte buffer added for a refusal diagnostic sat in a frame whose hot path is
   the early return taken on every probe. Bisect a red row by reverting one file and
   re-measuring — that named the file without guessing.
@@ -140,16 +141,16 @@ Tool-shape traps, each paid for:
   tier name would not describe the binary and the key would be a promise the file
   could not keep.
   The 0.05% ceiling is ~2000x the measured spread of this bench — five runs span
-  under 0.00002% — and it is that tight because the previous 0.5% let a real one
-  through: forcing `pos_adjust_key50_of` out of line costs +0.238% with `signature`
+  under 0.00002% — and it is that tight because 0.5% let a real one through:
+  forcing `pos_adjust_key50_of` out of line costs +0.238% with `signature`
   green, which is precisely the class this gate exists for. Re-set it the same way
   if it ever moves: a tolerance chosen by feel is a decoration.
 - Gates rebuild when the binary's stamp — a content hash of every source, header,
   the full compile command and the compiler's own version — no longer matches
-  `$BIN.stamp`, not when the binary is merely older than a file. A touched-but-
-  unchanged header, or a clock skew, used to cause both a false-stale rebuild and a
-  false-fresh skip under a timestamp comparison; the hash has neither failure
-  mode.
+  `$BIN.stamp`, not when the binary is merely older than a file. A timestamp
+  comparison rebuilds for a touched-but-unchanged header and skips a rebuild under
+  clock skew or an `MCFISH_ARCH` change, which touches no file; the hash has
+  neither failure mode.
 - The hardware instruction counter is **blind to `rep stosb`** (an erms memset
   retires as one instruction) and callgrind is blind to software prefetch —
   memset and prefetch work need callgrind Ir and idle-box cycles respectively.
@@ -161,8 +162,8 @@ Four rules that each cost a wrong number before they were written down:
   asserts this and refuses to run.
 - **Same ARCH.** Build every side at `x86-64-sse41-popcnt` — mcfish's default
   `MCFISH_ARCH=sse41`, which matches the oracle's. A native build against an
-  SSE4.1 one measures the ISA tier, not the code. callgrind also SIGILLs above
-  that tier.
+  SSE4.1 one measures the ISA tier, not the code. callgrind also SIGILLs at the
+  AVX-512 tiers.
 - **Same compiler, for any cost ratio.** The oracle is built with clang, as mcfish
   is, so the one build answers the correctness gates and a cost ratio alike. An
   oracle by another compiler compares gcc with LLVM. A mcfish built with gcc needs a
@@ -192,9 +193,9 @@ Four rules that each cost a wrong number before they were written down:
   It cannot see a tier or a profile. Name the ones the binaries were built with,
   `--arch` and `--pgo`, or it measures the build.
 - **Subtract startup.** On a shallow bench the net load, magic init and zero-fill
-  are ~37% of the profile, and they are *cheaper* in mcfish than upstream — so
-  the whole-process ratio reads 0.987x where the search-only ratio is 1.19x.
-  Profile `printf 'quit\n' | <bin>` for a startup figure and subtract it, or name
+  are a large share of the profile, and they are *cheaper* in mcfish than
+  upstream — so the whole-process ratio flatters mcfish, by enough to flip the
+  sign of a comparison. Profile `printf 'quit\n' | <bin>` for a startup figure and subtract it, or name
   the offenders with `perf_fingerprint.py costs`.
 
 ### What a column can resolve, and what this workload cannot see
@@ -249,9 +250,9 @@ difference on `perf-budget`, against a 4,569 spread over three runs of one binar
 **An instruction ratio is not a time claim.** Instructions removed can be off the
 critical path, and then the clock does not follow them. A stack worth −2.28% of
 retired instructions at `x86-64-avx512icl` read a median paired A/B search time of
-0.9855 on `nps_ab.sh` — inside the 0.9965..1.5094 band the same command printed
-for the base binary against a copy of itself, which is the tool declining to
-establish a direction. The instruction axis carries that standing on its own; the
+0.9855 on `nps_ab.sh`, while the same command printed a 0.9965..1.5094 spread for
+the base binary against a copy of itself: a floor that wide establishes no
+direction for an effect that size. The instruction axis carries that standing on its own; the
 clock did not contradict it, it said nothing. Name the axis a number came from
 rather than promoting a counter's sign to a speed claim.
 
@@ -264,7 +265,8 @@ reading; a set of common-base readings does not, and the assembled figure is a
 separate measurement rather than a product of the parts.
 
 **The gate's workload is a lower bound.** `perf-budget` runs `bench 16 1 13` — a
-cold search of 51 fixed positions against an empty table, and the same 51 the PGO
+cold search of 51 fixed positions after one `ucinewgame`, the table carrying from
+each position to the next, and the same 51 the PGO
 profile trains on. Anything whose cost scales with how often a node re-enters a
 stage, re-scores a list or re-walks a history plane is entered fewer times per
 node here than in a game, so a warm search pays more than this gate reads, by up
@@ -303,7 +305,7 @@ re-deriving them.
 
 ### Call counts, not costs, are the parity test
 
-`perf_fingerprint.py --calls` answers "do we run Stockfish's algorithm?" — call
+`perf_fingerprint.py compare --calls` answers "do we run Stockfish's algorithm?" — call
 counts are inlining-immune, costs are not. Group on the symbols that exist in
 *your* build: clang inlines upstream's affine layers into `Network::evaluate`
 while mcfish keeps `nnue_affine_32` as a symbol, and upstream has two `do_move`
@@ -316,13 +318,18 @@ the node total and `upstream-transcript` on the bytes — are
 
 ## Where the two engines stand on the SPINE, measured
 
+Every figure in this section was measured at `86f8f0f4` and `113a765a`, against the
+oracle at that pin. The engine, the net and the pin have all moved since, so the
+section is that tree's standing, not this one's: re-run the commands it names
+before quoting any figure from it.
+
 The numbers below are startup-subtracted and bias-cancelled. Both corrections are
 load-bearing and each one changed a published conclusion, so read the method before
 the table.
 
 **Subtract startup, by measurement and not by estimate.** `perf_counters` counts the
-whole process, and startup is engine-dependent: mcfish parses the ~95 MB net in
-roughly half upstream's time. On a bench short enough to iterate on that is a quarter
+whole process, and startup is engine-dependent: mcfish parses the net in roughly
+half upstream's time. On a bench short enough to iterate on that is a quarter
 of the run, and the credit lands in every ratio. It cannot be corrected on the tool's
 own output, because the difference of two ratios is not the ratio of two differences.
 Run the pair over a deep workload and again at depth 1, and subtract the absolutes:
@@ -345,15 +352,13 @@ same formula, so the network is out of the picture and both engines walk one tre
 | cycles | 6.382e9 | 6.033e9 | **1.043** |
 | IPC | | | **0.947** |
 
-**The work is identical.** instructions 1.002 and macro-ops 0.997 retire the claim
-this page used to make in two different tables — that mcfish executes 12–14% more
-instructions per node (the per-tier table), or 11% fewer (the whole-process table).
-Both were startup, sized by whatever share of the run startup happened to be, which is
-why they disagreed in sign.
+**The work was identical.** instructions 1.002 and macro-ops 0.997. Read without
+the subtraction, the same pair reported 12–14% more instructions per node per tier
+and 11% fewer whole-process: both were startup, sized by whatever share of the
+run startup happened to be, which is why they disagreed in sign.
 
 **The cycles row above is NOT a result, and the IPC derived from it is not either.**
-It is left in the table because retracting it in silence is how it comes back. The
-subtraction that produces it is leveraged in a way the instruction row is not: the two
+The subtraction that produces it is leveraged in a way the instruction row is not: the two
 deep runs differ by 1.5% while the startup quantities being removed differ by 67%
 (mcfish 0.685e9 cycles against upstream's 1.142e9), so a small absolute error in either
 startup term lands multiplied on the remainder — and cycles carry a 6–16% per-round
@@ -369,9 +374,9 @@ construction:
 | depth 15, core 6, 14 rounds | **1.004** | 0.957–1.046 |
 | depth 16, core 2, 8 rounds | **1.018** | 1.002–1.072 |
 
-**mcfish IS slower per node, and the earlier parity claim on this page was wrong.**
-It was measured on the sse41 non-PGO pair with an unreliable estimator, while the
-games are played by the icl PGO pair. Measured properly — each engine's own `bench`
+**mcfish was slower per node at the shipping tier.** A parity reading taken on the
+sse41 non-PGO pair, with an unreliable estimator, missed it; the games are played by
+the icl PGO pair. Measured properly — each engine's own `bench`
 clock summed over a position set, interleaved, alternating which engine runs first,
 9+ rounds, trees asserted identical:
 
@@ -424,8 +429,8 @@ history-table capacity, which callgrind does not model.
 
 This names a defect class a transcription is structurally prone to: **where upstream's
 templates emit N specialized copies, a port that emits fewer makes one branch site
-carry the interleaved histories of several contexts.** `qsearch` was exactly that
-until it was split. Upstream instantiates on NodeType, GenType, Color, PieceType and
+carry the interleaved histories of several contexts.** `qsearch` is split into
+`qsearch_node_pv` and `qsearch_node_nonpv` for exactly that reason. Upstream instantiates on NodeType, GenType, Color, PieceType and
 several bools; every place this port serves two or more from one body is a candidate,
 and each is testable alone by splitting it and re-reading the branch-miss ratio.
 
@@ -530,9 +535,9 @@ The textbook latency-bound loop reads essentially zero on the back-end column an
 FAST loop reads 1775M, because the events count **dispatch** pressure rather than
 execution: in the chain each op dispatches at once and then waits in the scheduler,
 which is not a dispatch stall. A higher back-end number means the front end is running
-further ahead, which accompanies fast code as readily as slow. They were briefly wired
-into `perf_counters`, produced two wrong findings, and were removed rather than
-documented — a tool should not offer a foot-gun whose only record is self-harm.
+further ahead, which accompanies fast code as readily as slow. They produced two wrong
+findings, which is why `perf_counters` does not read them — a tool should not offer a
+foot-gun whose only record is self-harm.
 
 Two arithmetic checks would have caught it without the microbenchmark, and both are
 worth running on any new counter: do the parts sum to the whole (here the two deltas
@@ -544,9 +549,9 @@ engine and 3.69 for the other, on a 6-wide machine).
 
 Every speed axis on this page runs `Threads 1` — `nps_ab.sh`, `perf-budget`,
 `perf-budget-tb`, `perf_counters.sh`, `perf-decomp` — and the Elo matches default to
-it. A player runs eight or sixteen. So until
-[`../tools/nps_threads.sh`](../tools/nps_threads.sh) landed, nothing in this tree
-could see whether a change contends worse on the shared last level, on the
+it. A player runs eight or sixteen.
+[`../tools/nps_threads.sh`](../tools/nps_threads.sh) is the only instrument in this
+tree that sees whether a change contends worse on the shared last level, on the
 transposition table, or on the counters the manager polls.
 
 **The other axes cannot simply be pointed at more threads.** Each refuses a
@@ -558,7 +563,7 @@ on this tree:
 3,773,312    6,144,045    4,460,748        a 62.8% spread
 ```
 
-against a 0.02% tolerance. Every existing gate reports VOID, correctly, and learns
+against a 0.05% tolerance. Every existing gate reports VOID, correctly, and learns
 nothing.
 
 **Make the node count the input instead of the output.** `bench <hash> <threads> <N>
@@ -619,8 +624,8 @@ Three rules the components file carries, each of which is a way to be wrong:
   asymmetric inlining is the expected outcome of the refactors this axis measures.
 
 **Startup is its own rows**, and that is not bookkeeping: at a small depth the net
-parse and the magic-table init are the largest rows in the profile, 17.6% and 14.4% of
-a depth-7 run. A table that folded them into one total would report a search ratio that
+parse and the magic-table init are the largest rows in the profile: 17.6% and 14.4% of
+a depth-7 run when the tool landed (`9311186a`), on an older net. A table that folded them into one total would report a search ratio that
 is mostly startup.
 
 Two more workloads answer questions no profile of the full engine can, and neither needs
@@ -629,12 +634,6 @@ an attribution argument because each simply removes what it is not measuring:
 - **`perft`** is the board zone — movegen, make/unmake, legality, threats — with no
   TT, no histories, no move ordering and no evaluation. It reports its own node count,
   so tree identity is checked for free.
-Read the PER-NODE columns beside every ratio, not the ratio alone. A ratio with no
-base cannot say whether it matters: this session's whole-engine `cache misses 1.007`
-reads like a finding until the absolutes turn out to be 57.0 against 57.4 per node,
-which is nothing. Per NODE rather than per run is what also makes two transcripts
-over DIFFERENT trees roughly comparable — a material-eval spine run against a
-full-engine one — which they are not on absolutes.
 
 - **`MCFISH_EVAL_MATERIAL=1`** replaces the evaluation with a material sum, which
   leaves the spine and the search running over a tree the network no longer shapes.
@@ -656,6 +655,13 @@ full-engine one — which they are not on absolutes.
 
 Running the same comparison over both is what localised the IPC gap to the search
 rather than the board, in two commands and with no per-function attribution at all.
+
+Read `perf_delta.py`'s PER-NODE columns beside every ratio, not the ratio alone. A
+ratio with no base cannot say whether it matters: a whole-engine `cache misses 1.007`
+reads like a finding until the absolutes turn out to be 57.0 against 57.4 per node,
+which is nothing. Per NODE rather than per run is what also makes two transcripts
+over DIFFERENT trees roughly comparable — a material-eval spine run against a
+full-engine one — which they are not on absolutes.
 
 ## The gates
 
@@ -712,9 +718,9 @@ often here as upstream.
 [`../tools/fingerprint_known.txt`](../tools/fingerprint_known.txt)**, each of which
 states what it would take to retire the entry. A listed group that comes back EXACT
 is reported as RETIRABLE rather than passed in silence, so the list expires in its
-own direction the way a held `negative-control` row does. Two groups are listed:
-`movepick`, whose symbols are fully inlined so the row measures its own regex, and
-`legal`, a standing one-call deficit in the cheaper direction.
+own direction the way a held `negative-control` row does. Every entry is a symbol one
+side inlines away, so its row measures the regex rather than the engine: the groups
+movepick and acc_apply in mcfish, is_draw in the oracle.
 
 It holds the ALGORITHM, which every other differential is blind to. The anchor, the
 goldens and the node differential all compare VALUES, so each passes over a state
