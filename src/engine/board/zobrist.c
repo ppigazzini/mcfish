@@ -21,7 +21,7 @@ void zobrist_init(void) {
     Key s = 1070372ULL;
 
     // Draw for the 12 REAL pieces only, skipping the encoding gaps at 7 and 8.
-    // Upstream iterates a 12-element Pieces[] (position.cpp:59-60, :123-125);
+    // Upstream draws over the same 12 pieces, in this order (zobrist.h:44-45);
     // drawing for the gaps too would consume 128 extra PRNG values and shift every
     // key from B_PAWN onward away from upstream's table.
     static constexpr Piece Pieces[12] = { W_PAWN, W_KNIGHT, W_BISHOP, W_ROOK, W_QUEEN, W_KING,
@@ -35,7 +35,7 @@ void zobrist_init(void) {
 
     // Zero the ranks a pawn can only reach by promoting. A pawn never rests there,
     // so the entry is unreachable in compute_key; upstream zeroes it so the
-    // promotion XOR cancels implicitly (position.cpp:128-129).
+    // promotion XOR cancels implicitly (zobrist.h:48-52).
     for (int f = 0; f < FILE_NB; ++f) {
         Zobrist_psq[W_PAWN][make_square(f, 7)] = 0;
         Zobrist_psq[B_PAWN][make_square(f, 0)] = 0;

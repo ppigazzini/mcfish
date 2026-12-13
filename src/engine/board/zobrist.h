@@ -24,7 +24,7 @@
 // and move every key from B_PAWN on. The tables are written once at startup and
 // READ-ONLY thereafter.
 //
-// Golden: `Stockfish/src/position.cpp` generate_keys.
+// Golden: `Stockfish/src/zobrist.h:35` generate_keys.
 
 #ifndef MCFISH_ZOBRIST_H
 #define MCFISH_ZOBRIST_H

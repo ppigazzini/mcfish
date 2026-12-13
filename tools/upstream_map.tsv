@@ -67,3 +67,4 @@ src/uci.cpp	src/shell/uci.c,src/shell/benchmark.c,src/engine/board/board_props.h
 src/uci.h	src/shell/uci.h
 src/ucioption.cpp	src/shell/ucioption.c,src/shell/ucioption.h,src/shell/syzygy_option.c,src/shell/syzygy_option.h
 src/ucioption.h	src/shell/ucioption.h
+src/zobrist.h	src/engine/board/zobrist.c,src/engine/board/zobrist.h
