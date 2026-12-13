@@ -289,6 +289,16 @@ The consequences an agent gets wrong before reading
   before the sweep. The same sweep took a sort the clock could not settle in either
   of two runs: each straddled 1.000, but 29 of the 36 rounds pooled favoured it (a
   sign test gives p = 0.0002), and the Bcm column moved -5.9% to explain why.
+- **Write the derivation into a refusal, not only the verdict.** The nineteenth
+  sweep (2026-12-13) rode a nine-commit resync and wrote code for two of them.
+  Upstream's `71f1a50c6` stops permuting the int8 rows wherever it pairs them,
+  because the pair's unpacks undo the packus order. `46cfde26` had refused that
+  pairing above ssse3 two months earlier, and its body had already worked out
+  that the two permutations compose to the identity, so one read classified the
+  commit. Upstream's `702af649a` fixes a tablebase bucket index that wasted the
+  key bit reserved for the side to move. This tree's registry hashes material
+  with a private table that reserves no bit and wraps its probe, so the defect
+  has no consumer here.
 - **A measurement does not transfer, in any direction.** A win in one language's
   codegen can be flat or negative in another's — zfish's runBack inline won 1.0%
   there and measured FLAT here. Re-measure or do not take it, and search the

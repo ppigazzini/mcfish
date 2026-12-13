@@ -24,7 +24,7 @@ Key: 740B0C291DF43016
 Checkers: 
 info string Available processors: <cpus>
 info string Using 1 thread
-info string NNUE evaluation using nn-6abd563d6cfa.nnue (131MiB, (131952, 1024, 32, 32, 1))
+info string NNUE evaluation using nn-f12a5c2e781c.nnue (131MiB, (131952, 1024, 32, 32, 1))
 info string Network replica 1: <backing>
 info depth 0 score cp 0
 bestmove (none)
@@ -53,13 +53,13 @@ Key: 34B4157E5427A992
 Checkers: 
 info string Available processors: <cpus>
 info string Using 1 thread
-info string NNUE evaluation using nn-6abd563d6cfa.nnue (131MiB, (131952, 1024, 32, 32, 1))
+info string NNUE evaluation using nn-f12a5c2e781c.nnue (131MiB, (131952, 1024, 32, 32, 1))
 info string Network replica 1: <backing>
 info depth 0 score mate 0
 bestmove (none)
 info string Available processors: <cpus>
 info string Using 1 thread
-info string NNUE evaluation using nn-6abd563d6cfa.nnue (131MiB, (131952, 1024, 32, 32, 1))
+info string NNUE evaluation using nn-f12a5c2e781c.nnue (131MiB, (131952, 1024, 32, 32, 1))
 info string Network replica 1: <backing>
 info depth 0 score mate 0
 bestmove (none)
