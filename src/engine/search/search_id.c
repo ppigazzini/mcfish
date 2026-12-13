@@ -262,14 +262,14 @@ bool iterative_deepening(SearchCtx *ctx, SearchIdState *id) {
             // Read the line's previous score: a MultiPV line's score is usually
             // -VALUE_INFINITE here, and the first line's equals its previous one.
             const int32_t seek_mate_score = ctx->root_moves[ctx->pv_idx].previous_score;
-            // With the root in the tablebases a decisive TB score seeks the mate from
-            // the first iteration, as a WDL-only win already does through its probes
-            // (upstream bd7666cf4).
-            ctx->seek_mate =
-              (seek_mate_score != -VALUE_INFINITE
-               && (seek_mate_score < 0 ? -seek_mate_score : seek_mate_score) >= seek_mate_threshold)
-              || (ctx->tb_config.root_in_tb
-                  && value_is_decisive((Value) ctx->root_moves[ctx->pv_idx].tb_score));
+            // With the root in the tablebases the TB score alone decides: a decisive
+            // one seeks the mate from the first iteration, as a WDL-only win already
+            // does through its probes (upstream bd7666cf4, 99b07a083).
+            ctx->seek_mate = ctx->tb_config.root_in_tb
+                             ? value_is_decisive((Value) ctx->root_moves[ctx->pv_idx].tb_score)
+                             : seek_mate_score != -VALUE_INFINITE
+                                 && (seek_mate_score < 0 ? -seek_mate_score : seek_mate_score)
+                                      >= seek_mate_threshold;
 
 
             int failed_high_cnt = 0;
