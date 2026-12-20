@@ -89,8 +89,14 @@ void numa_config_remove_empty_nodes(NumaConfig *cfg);
 // or ranges, e.g. "0-3,8:4-7" -> node0 {0,1,2,3,8}, node1 {4,5,6,7}. Skip empty node
 // segments without advancing the node index. Return false and leave OUT untouched on a
 // malformed string -- the caller must then REFUSE the option and keep the previous config,
-// as upstream does (engine.cpp:236).
+// as upstream does (engine.cpp:236). Refuse a CPU the system's raw topology does not
+// hold, read with the process affinity ignored: binding a thread to it would fail
+// (numa.h:650, upstream 42688830e).
 [[nodiscard]] bool numa_config_from_string(NumaConfig *out, const char *s, size_t len);
+
+// Parse as numa_config_from_string does, against SYSTEM instead of the host's topology.
+[[nodiscard]] bool
+numa_config_from_string_on(NumaConfig *out, const char *s, size_t len, const NumaConfig *system);
 
 // Build the topology from /sys/devices/system/node. Restrict to the process affinity mask
 // when RESPECT_PROCESS_AFFINITY. Fall back to a single node holding every allowed CPU

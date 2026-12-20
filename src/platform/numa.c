@@ -318,8 +318,10 @@ static bool for_each_index(const char *s,
             continue;
         }
 
-        for (size_t index = lo; index <= hi; ++index) {
-            if (!sink(ctx, index))
+        // Count the offset, not the index: `index <= hi` never fails when hi is
+        // SIZE_MAX, and the walk wraps (numa.h:1045, upstream 42688830e).
+        for (size_t k = 0; k <= hi - lo; ++k) {
+            if (!sink(ctx, lo + k))
                 return false;
             if (out_any != nullptr)
                 *out_any = true;
@@ -330,15 +332,20 @@ static bool for_each_index(const char *s,
 
 typedef struct {
     NumaConfig *cfg;
+    const NumaConfig *system;
     size_t node;
 } AddSink;
 
 static bool add_sink(void *ctx, size_t index) {
     AddSink *s = (AddSink *) ctx;
-    return numa_config_add_cpu_to_node(s->cfg, s->node, index) == NUMA_ADD_OK;
+    return numa_config_is_cpu_assigned(s->system, index)
+        && numa_config_add_cpu_to_node(s->cfg, s->node, index) == NUMA_ADD_OK;
 }
 
-bool numa_config_from_string(NumaConfig *out, const char *s, size_t len) {
+bool numa_config_from_string_on(NumaConfig *out,
+                                const char *s,
+                                size_t len,
+                                const NumaConfig *system) {
     NumaConfig cfg;
     numa_config_init(&cfg);
 
@@ -348,7 +355,7 @@ bool numa_config_from_string(NumaConfig *out, const char *s, size_t len) {
         if (i != len && s[i] != ':')
             continue;
 
-        AddSink sink = { &cfg, node };
+        AddSink sink = { &cfg, system, node };
         bool any = false;
         if (!for_each_index(s + start, i - start, add_sink, &sink, &any, true)) {
             numa_config_destroy(&cfg);
@@ -785,6 +792,18 @@ try_get_l3_aware_config(NumaConfig *out, bool respect_process_affinity, size_t b
     const bool built = from_l3_info(out, &domains, bundle_size);
     l3_domains_destroy(&domains);
     return built;
+}
+
+bool numa_config_from_string(NumaConfig *out, const char *s, size_t len) {
+    // Read the raw topology with the affinity ignored, as upstream's
+    // from_system(SystemNumaPolicy{}, false) does (numa.h:650). It fails only on OOM,
+    // and then no index can be checked, so the string is refused.
+    NumaConfig system;
+    if (!from_system_numa(&system, false))
+        return false;
+    const bool ok = numa_config_from_string_on(out, s, len, &system);
+    numa_config_destroy(&system);
+    return ok;
 }
 
 bool numa_config_from_system(NumaConfig *out, bool respect_process_affinity) {

@@ -1362,12 +1362,30 @@ static void test_nnue_parse_poison(void) {
 
 // ------------------------------------------------------------ numa topology
 
-// Parse S and report the resulting node/CPU shape. Every case below is stated as what
-// upstream's NumaConfig::from_string answers for the same string, because a policy the
-// two engines read differently is a topology they run differently.
+// Build a one-node system holding CPUs 0-15, so a policy parses the same on every host:
+// the parser refuses a CPU the system does not hold, and a CI runner has four.
+static bool numa_system16(NumaConfig *sys) {
+    numa_config_init(sys);
+    for (size_t cpu = 0; cpu < 16; ++cpu)
+        if (numa_config_add_cpu_to_node(sys, 0, cpu) != NUMA_ADD_OK) {
+            numa_config_destroy(sys);
+            return false;
+        }
+    return true;
+}
+
+// Parse S against the 16-CPU system and report the resulting node/CPU shape. Every case
+// below is stated as what upstream's NumaConfig::from_string answers for the same string
+// on such a system, because a policy the two engines read differently is a topology they
+// run differently.
 static bool parse_policy(const char *s, size_t *out_nodes, size_t *out_cpus) {
+    NumaConfig sys;
+    if (!numa_system16(&sys))
+        return false;
     NumaConfig cfg;
-    if (!numa_config_from_string(&cfg, s, strlen(s)))
+    const bool ok = numa_config_from_string_on(&cfg, s, strlen(s), &sys);
+    numa_config_destroy(&sys);
+    if (!ok)
         return false;
     *out_nodes = numa_config_num_nodes(&cfg);
     *out_cpus = numa_config_num_cpus(&cfg);
@@ -2218,6 +2236,24 @@ static void test_numa_from_string(void) {
     // The range cap is upstream's 1 << 20 (numa.h:1053), so a hostile range costs nothing
     // rather than asking for a multi-gigabyte allocation.
     CHECK(!parse_policy("0-4000000000", &nodes, &cpus), "oversized range yields no node");
+
+    // A CPU the system does not hold is refused, whichever node names it: binding a
+    // thread to it would fail (upstream 42688830e). The SIZE_MAX range is refused too,
+    // and returns: its walk used to compare the index against SIZE_MAX, which nothing
+    // fails.
+    CHECK(!parse_policy("16", &nodes, &cpus), "a cpu past the system's is refused");
+    CHECK(!parse_policy("0-3:16", &nodes, &cpus), "a later node's absent cpu fails the string");
+    CHECK(!parse_policy("15-16", &nodes, &cpus), "a range running past the system is refused");
+    CHECK(!parse_policy("999999", &nodes, &cpus), "upstream's 999999 is refused");
+    CHECK(!parse_policy("18446744073709551614-18446744073709551615", &nodes, &cpus),
+          "the SIZE_MAX range is refused");
+    CHECK(parse_policy("15", &nodes, &cpus), "the system's last cpu parses");
+    CHECK(nodes == 1 && cpus == 1, "15 -> 1 node / 1 cpu, got %zu / %zu", nodes, cpus);
+
+    // The host's own topology always holds CPU 0, so the public entry accepts it.
+    NumaConfig host;
+    CHECK(numa_config_from_string(&host, "0", 1), "cpu 0 parses against the host");
+    numa_config_destroy(&host);
 }
 
 static void test_numa_config_shape(void) {
@@ -2242,8 +2278,11 @@ static void test_numa_config_shape(void) {
     numa_config_destroy(&cfg);
 
     // A user-set topology always binds (numa.h:768), whatever the thread count.
+    NumaConfig sys16;
+    CHECK(numa_system16(&sys16), "16-cpu system builds");
     NumaConfig custom;
-    CHECK(numa_config_from_string(&custom, "0-7:8-15", 8), "two-node policy parses");
+    CHECK(numa_config_from_string_on(&custom, "0-7:8-15", 8, &sys16), "two-node policy parses");
+    numa_config_destroy(&sys16);
     CHECK(numa_config_suggests_binding_threads(&custom, 2), "custom affinity always binds");
 
     size_t assigned[8];
