@@ -354,7 +354,7 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
 
         // Step 11. Apply internal iterative reductions.
         // upstream b1053e60b: drop the priorReduction <= 3 term.
-        if (!ss->follow_pv && !all_node && depth >= 6 && tt_move == MOVE_NONE)
+        if (!all_node && depth >= 6 && tt_move == MOVE_NONE)
             depth -= 1;
 
         // Step 12. Run ProbCut.
