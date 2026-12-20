@@ -90,13 +90,12 @@ __attribute__((always_inline)) static inline Value qsearch_node_impl(
     const TTProbe probe = search_tt_probe(pos_key);
     const bool tt_hit = probe.found;
     ss->tt_hit = tt_hit;
-    const Move tt_move = tt_hit ? probe.move : MOVE_NONE;
-    const Value tt_value =
-      tt_hit ? search_value_from_tt(probe.value, ss->ply, pos->st->rule50) : VALUE_NONE;
+    assert(tt_hit || (probe.move == MOVE_NONE && probe.value == VALUE_NONE));
+    const Move tt_move = probe.move;
+    const Value tt_value = search_value_from_tt(probe.value, ss->ply, pos->st->rule50);
     const int tt_depth = probe.depth;
     const Bound tt_bound_v = probe.bound;
     const Value tt_eval = probe.eval;
-    const bool pv_hit = tt_hit && probe.is_pv;
     const TTWriter writer = probe.writer;
 
     if (!pv_node && tt_depth >= DEPTH_QS && value_is_valid(tt_value)
@@ -238,7 +237,7 @@ __attribute__((always_inline)) static inline Value qsearch_node_impl(
         best_value = qsearch_fail_high_blend(best_value, beta);
 
     // Step 10. Save to the transposition table.
-    search_tt_save(writer, pos_key, search_value_to_tt(best_value, ss->ply), pv_hit,
+    search_tt_save(writer, pos_key, search_value_to_tt(best_value, ss->ply), probe.is_pv,
                    best_value >= beta ? BOUND_LOWER : BOUND_UPPER, DEPTH_QS, best_move,
                    unadjusted_static_eval);
 

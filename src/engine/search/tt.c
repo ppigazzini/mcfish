@@ -123,11 +123,15 @@ TTProbeResult tt_probe(Key key) {
         // This gap is the main place for read races. Once tt_entry_read
         // returns, the copy is final, though it may be self-inconsistent.
         // Read depth8 once; it answers both the occupancy test and the
-        // entry's stored depth.
+        // entry's stored depth. An unoccupied entry whose key matched answers
+        // the empty data, as a miss does (tt.cpp:286).
         const uint8_t depth8 = TT_LOAD(tte[i].depth8);
-        return (TTProbeResult) { .found = depth8 != 0,
-                                 .data = tt_entry_read(&tte[i], depth8),
-                                 .writer = { cluster, i } };
+        if (depth8 != 0)
+            return (TTProbeResult) { .found = true,
+                                     .data = tt_entry_read(&tte[i], depth8),
+                                     .writer = { cluster, i } };
+        return (
+          TTProbeResult) { .found = false, .data = tt_empty_data(), .writer = { cluster, i } };
     }
 
     // Pick the entry to replace: the least valuable one, where value is depth

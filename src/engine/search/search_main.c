@@ -135,14 +135,13 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
     const TTProbe probe = search_tt_probe(pos_key);
     const bool tt_hit = probe.found;
     ss->tt_hit = tt_hit;
-    const Move tt_move = root_node ? root_tt_move(ctx) : (tt_hit ? probe.move : MOVE_NONE);
-    const Value tt_value =
-      tt_hit ? search_value_from_tt(probe.value, ss->ply, pos->st->rule50) : VALUE_NONE;
+    assert(tt_hit || (probe.move == MOVE_NONE && probe.value == VALUE_NONE));
+    const Move tt_move = root_node ? root_tt_move(ctx) : probe.move;
+    const Value tt_value = search_value_from_tt(probe.value, ss->ply, pos->st->rule50);
     const int tt_depth = probe.depth;
     const Bound tt_bound_v = probe.bound;
     const Value tt_eval = probe.eval;
-    const bool tt_is_pv = tt_hit && probe.is_pv;
-    ss->tt_pv = excluded_move != MOVE_NONE ? ss->tt_pv : (pv_node || tt_is_pv);
+    ss->tt_pv = excluded_move != MOVE_NONE ? ss->tt_pv : (pv_node || probe.is_pv);
     const bool tt_capture = tt_move != MOVE_NONE && search_capture_stage(pos, tt_move);
     const TTWriter writer = probe.writer;
 
@@ -210,12 +209,9 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
                     const Key next_key = adjust_key50(pos);
                     const TTProbe probe_next = search_tt_probe(next_key);
                     pos_undo_move(pos, tt_move);
-                    // Read the entry's value WITHOUT gating on `found`, as upstream
-                    // does (search.cpp:913-918). `found` is the occupancy test
-                    // (depth8 != 0), not a key test: a probe that matched the key on a
-                    // penalised entry whose depth walked down to zero still carries a
-                    // real value16. Substituting VALUE_NONE there takes the cutoff in
-                    // a case upstream declines, and changes what gets stored below.
+                    // Read the entry's value without gating on `found`, as upstream
+                    // does (search.cpp:957-965): an unoccupied entry answers
+                    // VALUE_NONE, which takes the cutoff.
                     const Value next_value = probe_next.value;
                     if (!value_is_valid(next_value))
                         return tt_value;
