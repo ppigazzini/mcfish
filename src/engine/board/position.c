@@ -69,6 +69,11 @@ static void toggle_aux_keys(StateInfo *st, Piece pc, Square sq) {
     #define THREATS_RECORD_RAY(...) threats_update_piece_ray(__VA_ARGS__)
     #define THREATS_RECORD_NO_RAY(...) threats_update_piece_no_ray(__VA_ARGS__)
     #define THREATS_RECORD_NO_RAY_AT(...) threats_update_piece_no_ray_at(__VA_ARGS__)
+    // At avx512icl a move and a swap record in ray space, through their own entry points
+    // (threats.h). The ablation keeps the scalar flow, whose recording it compiles out.
+    #ifdef MCFISH_THREAT_RAYSPACE
+        #define POSITION_THREAT_RAYSPACE 1
+    #endif
 #endif
 
 static void put_piece(Position *pos, Piece pc, Square s, DirtyThreats *dts) {
@@ -99,6 +104,17 @@ static void move_piece(Position *pos, Square from, Square to, DirtyThreats *dts)
     const Piece pc = pos->board[from];
     const Bitboard fromto = square_bb(from) | square_bb(to);
 
+#ifdef POSITION_THREAT_RAYSPACE
+    // Both squares in one pass, which also makes the move on the board.
+    if (dts) {
+        pos->by_type[ALL_PIECES] ^= fromto;
+        pos->by_type[type_of_piece(pc)] ^= fromto;
+        pos->by_color[color_of_piece(pc)] ^= fromto;
+        threats_update_on_move(pos->board, pc, from, to, dts);
+        return;
+    }
+#endif
+
     // Pass `from | to` as the no-rays mask so the mover's own vacated and occupied
     // squares do not register as a discovery.
     if (dts)
@@ -119,6 +135,20 @@ static void move_piece(Position *pos, Square from, Square to, DirtyThreats *dts)
 // and let the direct sliders fold into the incoming list instead.
 static void swap_piece(Position *pos, Square s, Piece pc, DirtyThreats *dts) {
     const Piece old = pos->board[s];
+
+#ifdef POSITION_THREAT_RAYSPACE
+    // One scan of the unchanged occupancy records both pieces and makes the swap.
+    if (dts) {
+        pos->by_type[type_of_piece(old)] ^= square_bb(s);
+        pos->by_color[color_of_piece(old)] ^= square_bb(s);
+        pos->by_type[type_of_piece(pc)] ^= square_bb(s);
+        pos->by_color[color_of_piece(pc)] ^= square_bb(s);
+        pos->piece_count[old]--;
+        pos->piece_count[pc]++;
+        threats_update_on_mutate(pos->board, old, pc, s, dts);
+        return;
+    }
+#endif
 
     remove_piece(pos, s, nullptr);
     put_piece(pos, pc, s, nullptr);

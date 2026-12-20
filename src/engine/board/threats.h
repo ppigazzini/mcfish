@@ -3,12 +3,14 @@
 // ray-pass geometry the discovered-threat scan needs.
 //
 // A DirtyThreat is one (attacker, attacked) pair that appeared or disappeared
-// because a piece landed on or left a square. The invariant is that the recorded
-// pairs are EXACTLY those the feature indexer encodes — never a superset. The
-// filters below (can_slider_threat, and the per-piece-type masks on `threatened`)
-// are not an optimisation: the combinations they drop are the ones the index
-// mapping sends out of range and the accumulator then discards, so recording them
-// would be pure work. Adding a pair here that upstream rejects moves the eval.
+// because a piece landed on or left a square. The scalar path records EXACTLY the
+// pairs the feature indexer encodes: its filters (can_slider_threat, and the
+// per-piece-type masks on `threatened`) drop the combinations the index mapping
+// sends out of range and the accumulator then discards. The ray-space path below
+// filters the direct pairs the same way but not the discovered ones, as upstream's
+// does: a rook's discovered threat on a queen, or a discovery the moving piece
+// hides again on arrival, is recorded and then dropped or cancelled by the
+// accumulator. Adding a pair here that upstream rejects moves the eval.
 //
 // The list is bounded at 96 and never checked. A non-castling move changes at most
 // (8 + 16) * 3 + 8 = 80 features and a castling move at most (5 + 1 + 3 + 9) * 2 =
@@ -31,8 +33,18 @@
 #include "position.h"
 #include "types.h"
 
-// Build the ray-pass table. Call once, after attacks_init and before any position
-// exists.
+// Compute the threat updates in RAY SPACE at avx512icl, as upstream does under
+// USE_AVX512ICL (position.cpp:1201, upstream fe7fd5b10). The board around a focus
+// square is permuted into eight rays of eight bytes, a knight square first in each,
+// so the closest piece on every ray, the threats it makes or takes, and the sliders
+// a vacated square discovers are each a handful of byte-mask operations with no
+// branch per piece. permutexvar_epi8 needs VBMI and compress_epi8 needs VBMI2.
+#if defined(__AVX512VBMI__) && defined(__AVX512VBMI2__)
+    #define MCFISH_THREAT_RAYSPACE 1
+#endif
+
+// Build the ray-pass table, and the ray-space permutations where they are used.
+// Call once, after attacks_init and before any position exists.
 void threats_init(void);
 
 // Return the ray pass of S1 through S2: from s1's empty-board attacks along the line,
@@ -83,5 +95,20 @@ void threats_update_piece_no_ray_at(const Position *pos,
                                     DirtyThreats *dts,
                                     Bitboard no_rays,
                                     DualAttacks slider_attacks);
+
+#ifdef MCFISH_THREAT_RAYSPACE
+// Record the threats a move of PC from FROM to TO changes, and make the move on BOARD:
+// the vacated and the occupied square are each scanned once, against the board before
+// and after the move, as upstream's update_piece_threats_on_move does
+// (position.cpp:1306). The caller updates the bitboards; TO must be empty.
+void threats_update_on_move(
+  Piece board[SQUARE_NB], Piece pc, Square from, Square to, DirtyThreats *dts);
+
+// Record the threats replacing OLD_PC with PC on S changes, and make the swap on BOARD,
+// as upstream's update_piece_threats_on_mutate does (position.cpp:1356). The occupancy
+// does not change, so no ray is discovered. The caller updates the bitboards and counts.
+void threats_update_on_mutate(
+  Piece board[SQUARE_NB], Piece old_pc, Piece pc, Square s, DirtyThreats *dts);
+#endif
 
 #endif  // MCFISH_THREATS_H

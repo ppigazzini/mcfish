@@ -1,5 +1,6 @@
 #include "threats.h"
 
+#include <assert.h>
 #include <string.h>
 
 #include "attacks.h"
@@ -14,7 +15,14 @@
 // walk stays inside one 512-byte row instead of touching a row per slider.
 static Bitboard InverseRayPassBB[SQUARE_NB][SQUARE_NB];
 
+#ifdef MCFISH_THREAT_RAYSPACE
+static void rayspace_init(void);
+#endif
+
 void threats_init(void) {
+#ifdef MCFISH_THREAT_RAYSPACE
+    rayspace_init();
+#endif
     memset(InverseRayPassBB, 0, sizeof InverseRayPassBB);
 
     for (Square s1 = SQ_A1; s1 <= SQ_H8; ++s1) {
@@ -34,56 +42,355 @@ void threats_init(void) {
 
 Bitboard ray_pass_bb(Square s1, Square s2) { return InverseRayPassBB[s2][s1]; }
 
-#ifdef MCFISH_DIRTY_THREAT_VECTOR
-// Write every threat in MASK in one pass, as upstream's write_multiple_dirties does
-// (position.cpp:1157).
+#ifdef MCFISH_THREAT_RAYSPACE
+    #include <immintrin.h>
+
+// Map each focus square to its 64 ray-space slots: eight rays (N, NE, E, SE, S, SW, W,
+// NW) of eight bytes, slot 0 the knight square beside the ray and slots 1..7 the ray's
+// squares by distance. An off-board slot holds SQ_NONE. Upstream's Permuations
+// (geometry.h:30); built at startup here, as C has no constexpr loop.
+static alignas(64) uint8_t RayspacePermutation[SQUARE_NB][64];
+
+static const int8_t RayspaceOffsets[64][2] = {
+    { 2, -1 },  { 1, 0 },   { 2, 0 },   { 3, 0 },   { 4, 0 },   { 5, 0 },   { 6, 0 },   { 7, 0 },
+    { 2, 1 },   { 1, 1 },   { 2, 2 },   { 3, 3 },   { 4, 4 },   { 5, 5 },   { 6, 6 },   { 7, 7 },
+    { 1, 2 },   { 0, 1 },   { 0, 2 },   { 0, 3 },   { 0, 4 },   { 0, 5 },   { 0, 6 },   { 0, 7 },
+    { -1, 2 },  { -1, 1 },  { -2, 2 },  { -3, 3 },  { -4, 4 },  { -5, 5 },  { -6, 6 },  { -7, 7 },
+    { -2, 1 },  { -1, 0 },  { -2, 0 },  { -3, 0 },  { -4, 0 },  { -5, 0 },  { -6, 0 },  { -7, 0 },
+    { -2, -1 }, { -1, -1 }, { -2, -2 }, { -3, -3 }, { -4, -4 }, { -5, -5 }, { -6, -6 }, { -7, -7 },
+    { -1, -2 }, { 0, -1 },  { 0, -2 },  { 0, -3 },  { 0, -4 },  { 0, -5 },  { 0, -6 },  { 0, -7 },
+    { 1, -2 },  { 1, -1 },  { 2, -2 },  { 3, -3 },  { 4, -4 },  { 5, -5 },  { 6, -6 },  { 7, -7 },
+};
+
+// One bit per piece kind, so a byte mask selects kinds (geometry.h:58).
+enum {
+    PBIT_WHITE_PAWN = 0x01,
+    PBIT_BLACK_PAWN = 0x02,
+    PBIT_PAWN = 0x03,
+    PBIT_KNIGHT = 0x04,
+    PBIT_BISHOP = 0x08,
+    PBIT_ROOK = 0x10,
+    PBIT_QUEEN = 0x20,
+    PBIT_KING = 0x40,
+    PBIT_NONE = 0x80,
+};
+
+static alignas(16) const uint8_t PieceToPieceBit[16] = {
+    [W_PAWN] = PBIT_WHITE_PAWN, [B_PAWN] = PBIT_BLACK_PAWN, [W_KNIGHT] = PBIT_KNIGHT,
+    [B_KNIGHT] = PBIT_KNIGHT,   [W_BISHOP] = PBIT_BISHOP,   [B_BISHOP] = PBIT_BISHOP,
+    [W_ROOK] = PBIT_ROOK,       [B_ROOK] = PBIT_ROOK,       [W_QUEEN] = PBIT_QUEEN,
+    [B_QUEEN] = PBIT_QUEEN,     [W_KING] = PBIT_KING,       [B_KING] = PBIT_KING,
+};
+
+    // The kinds that threaten the focus square from each slot. A king threatens
+    // nothing, so it is in none of them (geometry.h:92).
+    #define RS_ORTH (PBIT_QUEEN | PBIT_ROOK)
+    #define RS_DIAG (PBIT_QUEEN | PBIT_BISHOP)
+    #define RS_WPAWN (PBIT_QUEEN | PBIT_BISHOP | PBIT_WHITE_PAWN)
+    #define RS_BPAWN (PBIT_QUEEN | PBIT_BISHOP | PBIT_BLACK_PAWN)
+    #define RS_RAY(near, far) PBIT_KNIGHT, near, far, far, far, far, far, far
+static alignas(64) const uint8_t IncomingThreatsMask[64] = {
+    RS_RAY(RS_ORTH, RS_ORTH),  RS_RAY(RS_BPAWN, RS_DIAG), RS_RAY(RS_ORTH, RS_ORTH),
+    RS_RAY(RS_WPAWN, RS_DIAG), RS_RAY(RS_ORTH, RS_ORTH),  RS_RAY(RS_WPAWN, RS_DIAG),
+    RS_RAY(RS_ORTH, RS_ORTH),  RS_RAY(RS_BPAWN, RS_DIAG),
+};
+    #undef RS_RAY
+
+    // The slots a slider of the ray's kind can stand on; never the knight slot
+    // (geometry.h:127).
+    #define RS_RAY(kind) PBIT_NONE, kind, kind, kind, kind, kind, kind, kind
+static alignas(64) const uint8_t SliderMask[64] = {
+    RS_RAY(RS_ORTH), RS_RAY(RS_DIAG), RS_RAY(RS_ORTH), RS_RAY(RS_DIAG),
+    RS_RAY(RS_ORTH), RS_RAY(RS_DIAG), RS_RAY(RS_ORTH), RS_RAY(RS_DIAG),
+};
+    #undef RS_RAY
+    #undef RS_ORTH
+    #undef RS_DIAG
+    #undef RS_WPAWN
+    #undef RS_BPAWN
+
+// The slots each piece threatens, one bit per slot (geometry.h:110).
+static const uint64_t OutgoingThreatsMask[16] = {
+    [W_PAWN] = 0x0200000000000200,   [B_PAWN] = 0x0000020002000000,
+    [W_KNIGHT] = 0x0101010101010101, [B_KNIGHT] = 0x0101010101010101,
+    [W_BISHOP] = 0xFE00FE00FE00FE00, [B_BISHOP] = 0xFE00FE00FE00FE00,
+    [W_ROOK] = 0x00FE00FE00FE00FE,   [B_ROOK] = 0x00FE00FE00FE00FE,
+    [W_QUEEN] = 0xFEFEFEFEFEFEFEFE,  [B_QUEEN] = 0xFEFEFEFEFEFEFEFE,
+};
+
+// The kinds each attacker's threats are recorded against, and the kinds each victim's
+// are recorded from: the pairs the threat feature set encodes (geometry.h:142, 161).
+static const uint8_t OutgoingInclusions[16] = {
+    [W_PAWN] = PBIT_KNIGHT | PBIT_ROOK,
+    [B_PAWN] = PBIT_KNIGHT | PBIT_ROOK,
+    [W_KNIGHT] = PBIT_PAWN | PBIT_KNIGHT | PBIT_BISHOP | PBIT_ROOK | PBIT_QUEEN,
+    [B_KNIGHT] = PBIT_PAWN | PBIT_KNIGHT | PBIT_BISHOP | PBIT_ROOK | PBIT_QUEEN,
+    [W_BISHOP] = PBIT_PAWN | PBIT_KNIGHT | PBIT_BISHOP | PBIT_ROOK,
+    [B_BISHOP] = PBIT_PAWN | PBIT_KNIGHT | PBIT_BISHOP | PBIT_ROOK,
+    [W_ROOK] = PBIT_PAWN | PBIT_KNIGHT | PBIT_BISHOP | PBIT_ROOK,
+    [B_ROOK] = PBIT_PAWN | PBIT_KNIGHT | PBIT_BISHOP | PBIT_ROOK,
+    [W_QUEEN] = PBIT_PAWN | PBIT_KNIGHT | PBIT_BISHOP | PBIT_ROOK | PBIT_QUEEN,
+    [B_QUEEN] = PBIT_PAWN | PBIT_KNIGHT | PBIT_BISHOP | PBIT_ROOK | PBIT_QUEEN,
+    [W_KING] = PBIT_NONE,
+    [B_KING] = PBIT_NONE,
+};
+
+static const uint8_t IncomingInclusions[16] = {
+    [W_PAWN] = PBIT_KNIGHT | PBIT_BISHOP | PBIT_ROOK | PBIT_QUEEN,
+    [B_PAWN] = PBIT_KNIGHT | PBIT_BISHOP | PBIT_ROOK | PBIT_QUEEN,
+    [W_KNIGHT] = PBIT_PAWN | PBIT_KNIGHT | PBIT_BISHOP | PBIT_ROOK | PBIT_QUEEN,
+    [B_KNIGHT] = PBIT_PAWN | PBIT_KNIGHT | PBIT_BISHOP | PBIT_ROOK | PBIT_QUEEN,
+    [W_BISHOP] = PBIT_KNIGHT | PBIT_BISHOP | PBIT_ROOK | PBIT_QUEEN,
+    [B_BISHOP] = PBIT_KNIGHT | PBIT_BISHOP | PBIT_ROOK | PBIT_QUEEN,
+    [W_ROOK] = PBIT_PAWN | PBIT_KNIGHT | PBIT_BISHOP | PBIT_ROOK | PBIT_QUEEN,
+    [B_ROOK] = PBIT_PAWN | PBIT_KNIGHT | PBIT_BISHOP | PBIT_ROOK | PBIT_QUEEN,
+    [W_QUEEN] = PBIT_KNIGHT | PBIT_QUEEN,
+    [B_QUEEN] = PBIT_KNIGHT | PBIT_QUEEN,
+    [W_KING] = PBIT_NONE,
+    [B_KING] = PBIT_NONE,
+};
+
+static void rayspace_init(void) {
+    for (int focus = 0; focus < SQUARE_NB; ++focus)
+        for (int i = 0; i < 64; ++i) {
+            const int r = (focus >> 3) + RayspaceOffsets[i][0];
+            const int f = (focus & 7) + RayspaceOffsets[i][1];
+            RayspacePermutation[focus][i] =
+              (uint8_t) (r < 0 || r > 7 || f < 0 || f > 7 ? SQ_NONE : r * 8 + f);
+        }
+}
+
+static inline uint64_t rs_non_zero(__m512i v) { return _mm512_test_epi8_mask(v, v); }
+
+static inline uint64_t rs_non_king(__m512i v) {
+    return rs_non_zero(_mm512_and_si512(v, _mm512_set1_epi8((char) ~PBIT_KING)));
+}
+
+// Swap each ray with its opposite.
+static inline uint64_t rs_ray_flip(uint64_t br) { return (br << 32) | (br >> 32); }
+
+// Fill slots 0..6 of every ray holding a bit in 1..7. Slot 7 cannot be needed: a piece
+// seven squares out leaves no square on the opposite ray.
+static inline uint64_t rs_ray_fill(uint64_t br) {
+    br = (br + 0x7E7E7E7E7E7E7E7EULL) & 0x8080808080808080ULL;
+    return br - (br >> 7);
+}
+
+static inline __m512i rs_permutation_for(Square s) {
+    return _mm512_load_si512(RayspacePermutation[s]);
+}
+
+static inline __m512i rs_permute_board(__m512i squares, __m512i board) {
+    return _mm512_permutexvar_epi8(squares, board);
+}
+
+static inline uint64_t rs_exclusion_mask(__m512i squares, Square s) {
+    return _mm512_cmpneq_epi8_mask(squares, _mm512_set1_epi8((char) s));
+}
+
+static inline __m512i rs_pieces_to_pbit(__m512i squares, __m512i pieces) {
+    const uint64_t valid = _mm512_cmpneq_epi8_mask(squares, _mm512_set1_epi8((char) SQ_NONE));
+    return _mm512_maskz_shuffle_epi8(
+      valid,
+      _mm512_broadcast_i32x4(_mm_load_si128((const __m128i *) (const void *) PieceToPieceBit)),
+      pieces);
+}
+
+// Return the knight slot and the nearest occupied slot of every ray.
+static inline uint64_t rs_find_closest(__m512i pbit) {
+    const uint64_t occupied = rs_non_zero(pbit);
+    const uint64_t o = occupied | 0x8181818181818181ULL;
+    return (o ^ (o - 0x0303030303030303ULL)) & occupied;
+}
+
+static inline uint64_t rs_outgoing_threats(Piece pc, __m512i pbit, uint64_t closest) {
+    return OutgoingThreatsMask[pc]
+         & rs_non_zero(_mm512_and_si512(pbit, _mm512_set1_epi8((char) OutgoingInclusions[pc])))
+         & closest;
+}
+
+static inline uint64_t rs_incoming_threats(Piece pc, __m512i pbit, uint64_t closest) {
+    return rs_non_zero(
+             _mm512_and_si512(_mm512_and_si512(pbit, _mm512_load_si512(IncomingThreatsMask)),
+                              _mm512_set1_epi8((char) IncomingInclusions[pc])))
+         & closest;
+}
+
+static inline uint64_t rs_find_sliders(__m512i pbit, uint64_t closest) {
+    return rs_non_zero(_mm512_and_si512(pbit, _mm512_load_si512(SliderMask))) & closest;
+}
+
+// Write one record per slot in BR for PC on S: PC threatening each slot's piece, or,
+// INCOMING, each slot's piece threatening PC (position.cpp:1203).
 //
-// The scalar loop this replaces is up to 16 iterations of pop_lsb -> board[sq] ->
-// pack -> append, each dependent on the last. Here the whole 64-square board is one
-// register (it is 64 bytes), `compress_epi8` turns the bitboard into the packed list
-// of squares in one instruction, `permutexvar_epi8` looks up all 16 pieces from the
-// board register with no memory access at all, and one ternarylogic ORs the constant
-// template together with both shifted fields.
-//
-// TEMPLATE carries the fields that do not vary across the mask; SQ_SHIFT and PC_SHIFT
-// place the two that do.
-//
-// The store is 64 bytes and UNMASKED, as upstream's is: DIRTY_THREAT_MAX is 96 with a
-// documented 16-slot tail precisely so this cannot run off the end (types.h).
-static inline void write_multiple_dirties(const Position *pos,
-                                          Bitboard mask,
-                                          uint32_t template_word,
-                                          int sq_shift,
-                                          int pc_shift,
-                                          DirtyThreats *dts) {
-    static_assert(sizeof(uint32_t) == 4, "a packed DirtyThreat is one 32-bit lane");
+// The 64-byte store is UNMASKED, as upstream's is: there are never more than 16
+// records, and DIRTY_THREAT_MAX keeps a 16-slot tail so the store stays in bounds.
+static inline void rs_write_dirties(__m512i squares,
+                                    __m512i pieces,
+                                    uint64_t br,
+                                    Piece pc,
+                                    Square s,
+                                    bool put_piece,
+                                    bool incoming,
+                                    DirtyThreats *dts) {
+    static_assert(sizeof(dts->list_values[0]) == 4, "a packed DirtyThreat is one 32-bit lane");
 
-    const int count = popcount_bb(mask);
-    if (count == 0)
-        return;
+    const int count = popcount_bb(br);
+    assert(count <= 16 && dts->list_size + 16 <= DIRTY_THREAT_MAX);
 
-    // Bytes 0..63, so compressing under the bitboard yields the square list.
-    const __m512i all_squares = _mm512_set_epi8(
-      63, 62, 61, 60, 59, 58, 57, 56, 55, 54, 53, 52, 51, 50, 49, 48, 47, 46, 45, 44, 43, 42, 41,
-      40, 39, 38, 37, 36, 35, 34, 33, 32, 31, 30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18,
-      17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0);
+    const uint32_t template_word = incoming
+                                   ? dirty_threat_make(put_piece, NO_PIECE, pc, (Square) 0, s)
+                                   : dirty_threat_make(put_piece, pc, NO_PIECE, s, (Square) 0);
 
-    const __m512i board = _mm512_loadu_si512((const void *) pos->board);
-    const __m512i template_v = _mm512_set1_epi32((int) template_word);
+    __m512i threat_squares = _mm512_maskz_compress_epi8(br, squares);
+    threat_squares = _mm512_cvtepi8_epi32(_mm512_castsi512_si128(threat_squares));
+    __m512i threat_pieces = _mm512_maskz_compress_epi8(br, pieces);
+    threat_pieces = _mm512_cvtepi8_epi32(_mm512_castsi512_si128(threat_pieces));
 
-    __m512i squares = _mm512_maskz_compress_epi8((__mmask64) mask, all_squares);
-    squares = _mm512_cvtepi8_epi32(_mm512_castsi512_si128(squares));
+    threat_squares = incoming
+                     ? _mm512_slli_epi32(threat_squares, DIRTY_THREAT_PC_SQ_OFFSET)
+                     : _mm512_slli_epi32(threat_squares, DIRTY_THREAT_THREATENED_SQ_OFFSET);
+    threat_pieces = incoming ? _mm512_slli_epi32(threat_pieces, DIRTY_THREAT_PC_OFFSET)
+                             : _mm512_slli_epi32(threat_pieces, DIRTY_THREAT_THREATENED_PC_OFFSET);
 
-    // Index the board by those squares; the mask keeps the low byte of each lane.
-    __m512i pieces_v = _mm512_maskz_permutexvar_epi8(0x1111111111111111ULL, squares, board);
-
-    squares = _mm512_slli_epi32(squares, sq_shift);
-    pieces_v = _mm512_slli_epi32(pieces_v, pc_shift);
-
-    // 254 is A | B | C.
-    const __m512i dirties = _mm512_ternarylogic_epi32(template_v, squares, pieces_v, 254);
-    _mm512_storeu_si512((void *) &dts->list_values[dts->list_size], dirties);
+    const __m512i dirties = _mm512_ternarylogic_epi32(_mm512_set1_epi32((int) template_word),
+                                                      threat_squares, threat_pieces, 0xFE);
+    _mm512_storeu_si512(dts->list_values + dts->list_size, dirties);
     dts->list_size += (size_t) count;
+}
+
+// Write one record per discovered slider: each slider in SLIDERS now threatens, or no
+// longer threatens, the victim on the opposite ray in VICTIMS (position.cpp:1236). A
+// piece put down hides the threat, one lifted reveals it.
+static inline void rs_write_slider_dirties(__m512i squares,
+                                           __m512i pieces,
+                                           uint64_t sliders,
+                                           uint64_t victims,
+                                           bool put_piece,
+                                           DirtyThreats *dts) {
+    const int count = popcount_bb(victims);
+    assert(popcount_bb(sliders) == count && count <= 8 && dts->list_size + 8 <= DIRTY_THREAT_MAX);
+
+    // Swap each ray with its opposite.
+    const __m512i flipped_pieces = _mm512_shuffle_i64x2(pieces, pieces, 0x4E);
+    const __m512i flipped_squares = _mm512_shuffle_i64x2(squares, squares, 0x4E);
+
+    __m256i p1 =
+      _mm256_cvtepu8_epi32(_mm512_castsi512_si128(_mm512_maskz_compress_epi8(sliders, pieces)));
+    __m256i sq1 =
+      _mm256_cvtepu8_epi32(_mm512_castsi512_si128(_mm512_maskz_compress_epi8(sliders, squares)));
+    __m256i p2 = _mm256_cvtepu8_epi32(
+      _mm512_castsi512_si128(_mm512_maskz_compress_epi8(victims, flipped_pieces)));
+    __m256i sq2 = _mm256_cvtepu8_epi32(
+      _mm512_castsi512_si128(_mm512_maskz_compress_epi8(victims, flipped_squares)));
+
+    p1 = _mm256_slli_epi32(p1, DIRTY_THREAT_PC_OFFSET);
+    sq1 = _mm256_slli_epi32(sq1, DIRTY_THREAT_PC_SQ_OFFSET);
+    p2 = _mm256_slli_epi32(p2, DIRTY_THREAT_THREATENED_PC_OFFSET);
+    sq2 = _mm256_slli_epi32(sq2, DIRTY_THREAT_THREATENED_SQ_OFFSET);
+
+    __m256i dirties = _mm256_or_si256(_mm256_or_si256(p1, sq1), _mm256_or_si256(p2, sq2));
+    if (!put_piece)
+        dirties =
+          _mm256_or_si256(dirties, _mm256_set1_epi32((int) (1U << DIRTY_THREAT_ADD_OFFSET)));
+    _mm256_storeu_si256((__m256i *) (void *) (dts->list_values + dts->list_size), dirties);
+    dts->list_size += (size_t) count;
+}
+
+// Return the discovered sliders, and their victims on the opposite rays, among the
+// CLOSEST2 slots around a focus square. A king is never a victim, and the knight slots
+// hold neither.
+typedef struct {
+    uint64_t sliders;
+    uint64_t victims;
+} RsDiscoveries;
+
+static inline RsDiscoveries rs_discoveries(__m512i pbit, uint64_t closest2) {
+    const uint64_t victims = rs_ray_flip(closest2 & rs_non_king(pbit) & 0xFEFEFEFEFEFEFEFEULL);
+    const uint64_t sliders = rs_find_sliders(pbit, closest2);
+    const uint64_t discoveries = rs_ray_fill(victims) & rs_ray_fill(sliders);
+    return (RsDiscoveries) { .sliders = sliders & discoveries, .victims = victims & discoveries };
+}
+
+// The put/remove scan: PC put on, or lifted from, S on BOARD (position.cpp:1265).
+static inline void rs_update_piece(
+  const Piece board[SQUARE_NB], Piece pc, bool put_piece, Square s, DirtyThreats *dts) {
+    const __m512i squares = rs_permutation_for(s);
+    const __m512i pieces = rs_permute_board(squares, _mm512_loadu_si512(board));
+    const __m512i pbit = rs_pieces_to_pbit(squares, pieces);
+    const uint64_t closest = rs_find_closest(pbit);
+
+    if (type_of_piece(pc) != KING) {
+        const uint64_t outgoing = rs_outgoing_threats(pc, pbit, closest);
+        const uint64_t incoming = rs_incoming_threats(pc, pbit, closest);
+        rs_write_dirties(squares, pieces, outgoing, pc, s, put_piece, false, dts);
+        rs_write_dirties(squares, pieces, incoming, pc, s, put_piece, true, dts);
+    }
+
+    const RsDiscoveries d = rs_discoveries(pbit, closest);
+    rs_write_slider_dirties(squares, pieces, d.sliders, d.victims, put_piece, dts);
+}
+
+void threats_update_on_move(
+  Piece board[SQUARE_NB], Piece pc, Square from, Square to, DirtyThreats *dts) {
+    __m512i mb = _mm512_loadu_si512(board);
+    const __m512i src_board = mb;
+
+    mb = _mm512_mask_blend_epi8(square_bb(from), mb, _mm512_set1_epi8((char) NO_PIECE));
+    mb = _mm512_mask_blend_epi8(square_bb(to), mb, _mm512_set1_epi8((char) pc));
+    _mm512_storeu_si512(board, mb);
+    const __m512i dst_board = mb;
+
+    const __m512i src_squares = rs_permutation_for(from);
+    const __m512i dst_squares = rs_permutation_for(to);
+    const __m512i src_pieces = rs_permute_board(src_squares, src_board);
+    const __m512i dst_pieces = rs_permute_board(dst_squares, dst_board);
+    const __m512i src_pbit = rs_pieces_to_pbit(src_squares, src_pieces);
+    const __m512i dst_pbit = rs_pieces_to_pbit(dst_squares, dst_pieces);
+    const uint64_t src_closest = rs_find_closest(src_pbit);
+    const uint64_t dst_closest = rs_find_closest(dst_pbit);
+    const RsDiscoveries src_disc =
+      rs_discoveries(src_pbit, src_closest & rs_exclusion_mask(src_squares, to));
+    const RsDiscoveries dst_disc =
+      rs_discoveries(dst_pbit, dst_closest & rs_exclusion_mask(dst_squares, from));
+
+    if (type_of_piece(pc) != KING) {
+        const uint64_t src_outgoing = rs_outgoing_threats(pc, src_pbit, src_closest);
+        const uint64_t dst_outgoing = rs_outgoing_threats(pc, dst_pbit, dst_closest);
+        const uint64_t src_incoming = rs_incoming_threats(pc, src_pbit, src_closest);
+        const uint64_t dst_incoming = rs_incoming_threats(pc, dst_pbit, dst_closest);
+
+        rs_write_dirties(src_squares, src_pieces, src_outgoing, pc, from, false, false, dts);
+        rs_write_dirties(src_squares, src_pieces, src_incoming, pc, from, false, true, dts);
+        rs_write_dirties(dst_squares, dst_pieces, dst_outgoing, pc, to, true, false, dts);
+        rs_write_dirties(dst_squares, dst_pieces, dst_incoming, pc, to, true, true, dts);
+    }
+
+    rs_write_slider_dirties(src_squares, src_pieces, src_disc.sliders, src_disc.victims, false,
+                            dts);
+    rs_write_slider_dirties(dst_squares, dst_pieces, dst_disc.sliders, dst_disc.victims, true, dts);
+}
+
+void threats_update_on_mutate(
+  Piece board[SQUARE_NB], Piece old_pc, Piece pc, Square s, DirtyThreats *dts) {
+    const __m512i src_board = _mm512_loadu_si512(board);
+    _mm512_storeu_si512(
+      board, _mm512_mask_blend_epi8(square_bb(s), src_board, _mm512_set1_epi8((char) pc)));
+
+    const __m512i squares = rs_permutation_for(s);
+    const __m512i pieces = rs_permute_board(squares, src_board);
+    const __m512i pbit = rs_pieces_to_pbit(squares, pieces);
+    const uint64_t closest = rs_find_closest(pbit);
+
+    const uint64_t old_outgoing = rs_outgoing_threats(old_pc, pbit, closest);
+    const uint64_t old_incoming = rs_incoming_threats(old_pc, pbit, closest);
+    const uint64_t new_outgoing = rs_outgoing_threats(pc, pbit, closest);
+    const uint64_t new_incoming = rs_incoming_threats(pc, pbit, closest);
+
+    rs_write_dirties(squares, pieces, old_outgoing, old_pc, s, false, false, dts);
+    rs_write_dirties(squares, pieces, old_incoming, old_pc, s, false, true, dts);
+    rs_write_dirties(squares, pieces, new_outgoing, pc, s, true, false, dts);
+    rs_write_dirties(squares, pieces, new_incoming, pc, s, true, true, dts);
 }
 #endif
 
@@ -209,27 +516,6 @@ threats_update_piece_impl(bool compute_ray,
         break;  // already masked by occupied_no_k
     }
 
-#ifdef MCFISH_DIRTY_THREAT_VECTOR
-    // Outgoing: PC on S threatens the piece on each square of `threatened`. The
-    // template fixes `add`, `pc` and `pc_sq`; the square and the threatened piece
-    // vary (upstream position.cpp:1269).
-    write_multiple_dirties(
-      pos, threatened, dirty_threat_make(put_piece, pc, NO_PIECE, s, (Square) 0),
-      DIRTY_THREAT_THREATENED_SQ_OFFSET, DIRTY_THREAT_THREATENED_PC_OFFSET, dts);
-
-    // Incoming: the piece on each square threatens PC on S. Upstream folds the
-    // direct sliders in HERE and then tells process_sliders not to emit them again,
-    // which is the control-flow half of this port -- the scalar path instead folds
-    // them in only on the !compute_ray branch (upstream position.cpp:1273, 1293).
-    const Bitboard all_attackers = direct_sliders | incoming;
-    write_multiple_dirties(pos, all_attackers,
-                           dirty_threat_make(put_piece, NO_PIECE, pc, (Square) 0, s),
-                           DIRTY_THREAT_PC_SQ_OFFSET, DIRTY_THREAT_PC_OFFSET, dts);
-
-    if (compute_ray)
-        process_sliders(pos, dts, sliders, s, pc, put_piece, no_rays, r_attacks, b_attacks,
-                        occupied_no_k, false);
-#else
     while (threatened != 0) {
         const Square tsq = pop_lsb(&threatened);
         add_dirty_threat(dts, put_piece, pc, pos->board[tsq], s, tsq);
@@ -246,7 +532,6 @@ threats_update_piece_impl(bool compute_ray,
         const Square src_sq = pop_lsb(&incoming);
         add_dirty_threat(dts, put_piece, pos->board[src_sq], pc, src_sq, s);
     }
-#endif
 }
 
 // The two instantiations upstream's template emits. Left inlinable: see threats.h.
@@ -257,8 +542,16 @@ threats_update_piece_impl(bool compute_ray,
 // same pair to both -- see threats_update_piece_no_ray_at.
 void threats_update_piece_ray(
   const Position *pos, Piece pc, bool put_piece, Square s, DirtyThreats *dts, Bitboard no_rays) {
+#ifdef MCFISH_THREAT_RAYSPACE
+    // A move takes threats_update_on_move here, so only a put or a remove reaches this,
+    // and neither leaves a ray out.
+    assert(no_rays == ALL_SQUARES_BB);
+    (void) no_rays;
+    rs_update_piece(pos->board, pc, put_piece, s, dts);
+#else
     threats_update_piece_impl(true, pos, pc, put_piece, s, dts, no_rays,
                               both_attacks_bb(s, pos->by_type[ALL_PIECES]));
+#endif
 }
 
 void threats_update_piece_no_ray(

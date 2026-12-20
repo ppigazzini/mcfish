@@ -400,26 +400,34 @@ walks — stored `[s2][s1]`, as upstream's is, so the scan's fixed square picks 
 and it reads the attack tables — hence its place in the init order in
 [architecture.md](architecture.md).
 
-**At the ICL tier the list is written vectorised**, as upstream's
-`write_multiple_dirties` does (`position.cpp:1157`, gated on `USE_AVX512ICL`; here on
-`__AVX512VBMI__ && __AVX512VBMI2__`). The scalar form is up to sixteen iterations of
-`pop_lsb` → `board[sq]` → pack → append, each dependent on the last, in the hottest
-board function there is — `threats_update_piece_ray` runs ~3.5M times on the
-depth-12 bench. The vector form collapses it: the whole 64-square board is one
-register (it is exactly 64 bytes), `compress_epi8` turns the bitboard into the packed
-square list in one instruction, `permutexvar_epi8` looks up all sixteen pieces from
-the board register with no memory access, and one `ternarylogic` ORs the constant
-template together with both shifted fields.
+**At the ICL tier the updates run in ray space**, as upstream's do under
+`USE_AVX512ICL` (`position.cpp:1201`, upstream `fe7fd5b10`; here
+`MCFISH_THREAT_RAYSPACE`, set in `threats.h` from `__AVX512VBMI__ && __AVX512VBMI2__`).
+The scalar form walks bitboards a piece at a time, in the hottest board function there
+is. The ray-space form permutes the board around a focus square into eight rays of
+eight bytes, a knight square first in each, with one `permutexvar_epi8` over a
+per-square table `threats_init` builds; the closest piece on every ray, the threats it
+makes and takes, and the sliders a vacated square discovers are then byte-mask
+operations, and `compress_epi8` packs each mask into records. A move scans its two
+squares in one pass that also makes the move (`threats_update_on_move`), a swap scans
+its square once for both pieces (`threats_update_on_mutate`), and a put or a remove
+scans as the scalar path does.
 
-**It is not a drop-in, and the control flow moves with it.** On the vector path the
-direct sliders are folded into the *incoming* mask and written by the same call, and
-`process_sliders` is then told not to emit them again (upstream `position.cpp:1273`
-and `:1293`); the scalar path folds them in only on the `!compute_ray` branch. Both
-shapes live side by side under the same gate.
+**Its records are a superset of the scalar path's.** It filters the direct pairs the
+same way but not the discovered ones, and neither does upstream's: a rook's
+discovered threat on a queen, or a discovery the mover hides again on arrival, is
+recorded and then dropped or cancelled by the accumulator.
 
-The 64-byte store is unmasked, which is why `DIRTY_THREAT_MAX` is 96 rather than the
-80 the feature bound needs — the 16-slot tail exists so that store cannot leave the
-array.
+Its stores are unmasked (64 bytes, and 32 for the discovered sliders), which is why
+`DIRTY_THREAT_MAX` is 96 rather than the 80 the feature bound needs — the 16-slot tail
+keeps those stores inside the array, and each asserts it.
+
+**No test step compiles this path.** `./build.sh test` builds at baseline x86-64, so
+the evidence that it agrees with the scalar path is `arch-determinism` and
+`upstream-nodes` run on an ICL build. Its predecessor here was gated on a macro
+nothing defined and shipped as dead code for five months; when a tier-gated port
+claims to be live, count its instructions in the binary (`objdump -d` and `grep -c
+vpcompressb`).
 
 Three things a caller must know:
 
