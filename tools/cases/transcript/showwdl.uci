@@ -1,0 +1,9 @@
+# UCI_ShowWDL adds a wdl triple to every info line, and nothing once it is off again
+# (upstream 64e2b0cea). ucinewgame waits the first search out and clears the table, so
+# the setoption lands on an idle engine and the second search repeats the first.
+setoption name UCI_ShowWDL value true
+position startpos
+go depth 5
+ucinewgame
+setoption name UCI_ShowWDL value false
+go depth 5

@@ -1,0 +1,5 @@
+# A MultiPV past the legal move count reports one line per legal move, 20 at the
+# start (upstream 64e2b0cea). Depth 1, so the iteration completes on any machine.
+setoption name MultiPV value 30
+position startpos
+go depth 1

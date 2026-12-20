@@ -720,7 +720,7 @@ running search ends it wherever the clock got to — the final info line's node 
 moved 443388 → 460932 between two runs of one binary — so no byte-golden can hold it.
 **LOCAL**, ~40s.
 
-It drives a real interrupted search and asserts fifteen invariants. Five are the shapes a
+It drives a real interrupted search and asserts sixteen invariants. Five are the shapes a
 GUI sends: a stopped search returns exactly one **legal** bestmove and leaves an
 engine that still answers `isready`; a `stop` with no search running answers nothing;
 `quit` mid-search exits; and the same `stop` and `quit` again in the ZERO-WAIT shape —
@@ -757,3 +757,8 @@ piped with its `go` at MultiPV 218, so the first iteration is still running when
 lands, must leave no info line with an empty `pv`. Upstream's suite added the
 stalemate pair and the `pv` case with their fixes (`22586d22a`); the forced mate is
 this tree's, and every one of the four was red before this sweep's three fixes.
+
+The sixteenth is upstream's too (`64e2b0cea`): a running `go ponder` ended by `stop`
+rather than `ponderhit` answers exactly one legal bestmove. The first invariant stops
+`go infinite`, and the `ponderhit` transcript ends a ponder the other way, so nothing
+here had stopped one.

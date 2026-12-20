@@ -2270,8 +2270,30 @@ do_async_check() {
     printf '  \033[32mok\033[0m    an immediate stop at MultiPV 218 leaves no info line with an empty pv\n'
   fi
 
+  # 15. A PONDERING search ended by `stop`, not `ponderhit`, still answers exactly one
+  #     legal bestmove (upstream's 64e2b0cea). Invariant 1 stops `go infinite`, and
+  #     ponderhit.uci ends a ponder the other way, so nothing stopped a ponder. The
+  #     sleep makes it a search that is running, as upstream's test reads one info
+  #     line before it sends the stop.
+  out=$({ printf 'position startpos\ngo ponder\n'; sleep 2; printf 'stop\nisready\nquit\n'; sleep 1; } \
+        | ( cd "$ROOT/$RESOURCES_DIR" && timeout 60 "$ROOT/$BIN" ) 2>&1 || true)
+  n=$(grep -cE '^bestmove ' <<< "$out" || true)
+  bm=$(grep -E '^bestmove ' <<< "$out" | head -1 | awk '{print $2}' || true)
+  if [[ $n -ne 1 ]]; then
+    red "  stop on a ponder: expected exactly one bestmove, got $n"; fails=$((fails + 1))
+  elif ! grep -qx -- "$bm" <<< "$legal"; then
+    red "  stop on a ponder: bestmove '$bm' is not legal in the position"; fails=$((fails + 1))
+  elif ! grep -qE '^info depth' <<< "$out"; then
+    red "  stop on a ponder: no info line before the stop -- the ponder never ran"
+    fails=$((fails + 1))
+  elif ! grep -q '^readyok' <<< "$out"; then
+    red "  stop on a ponder: the engine did not answer isready afterwards"; fails=$((fails + 1))
+  else
+    printf '  \033[32mok\033[0m    a stop on a running ponder answers one legal bestmove (%s)\n' "$bm"
+  fi
+
   [[ $fails -eq 0 ]] || { red "async-check: $fails invariant(s) broken"; return 1; }
-  green "async-check: 15 of 15 invariants hold on the interrupted-search path"
+  green "async-check: 16 of 16 invariants hold on the interrupted-search path"
 }
 
 do_fixture_coverage() {
