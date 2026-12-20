@@ -926,9 +926,9 @@ Run it on every ISA-gated commit. Not in `parity`: it is several full builds.
 
 ### The arch ladder, and why `native` is a selector
 
-`MCFISH_ARCH` picks one of upstream's ten x86-64 `ARCH` tiers, each a fixed `-m`
-flag list mirroring upstream's for the same name: `x86-64`, `sse3-popcnt`, `ssse3`,
-`sse41`, `avx2`, `bmi2`, `avxvnni`, `avx512`, `vnni512`, `avx512icl`. Upstream's own
+`MCFISH_ARCH` picks one of upstream's eight x86-64 `ARCH` tiers, each a fixed `-m`
+flag list mirroring upstream's for the same name: `x86-64`, `sse41`, `avx2`, `bmi2`,
+`avxvnni`, `avx512`, `vnni512`, `avx512icl`. Upstream's own
 spelling works too — `x86-64-<tier>`, with `x86-64-sse41-popcnt` for `sse41`. **BMI2
 is a tier of its own, as upstream's `pext` is**: `avx2` stops at `-mbmi`, so the magic
 index multiplies, and `bmi2` adds `-mbmi2`, which turns it into `pext`. Every tier
