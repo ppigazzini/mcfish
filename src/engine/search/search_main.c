@@ -172,13 +172,18 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
                        MOVE_NONE, unadjusted_static_eval);
     }
 
+    // Sum the two static evals only when both are real: a check at or near the
+    // root leaves VALUE_NONE in one of them (search.cpp:913).
+    const int static_eval_diff = value_is_valid(ss1->static_eval) && value_is_valid(ss->static_eval)
+                                 ? ss1->static_eval + ss->static_eval
+                                 : 0;
     bool improving = ss->static_eval > ss2->static_eval;
-    const bool opponent_worsening = ss->static_eval > -ss1->static_eval;
+    const bool opponent_worsening = static_eval_diff > 0;
 
     // Apply the hindsight reduction adjustments.
     if (prior_reduction >= 3 && !opponent_worsening)
         depth += 1;
-    if (prior_reduction >= 2 && depth >= 2 && ss->static_eval + ss1->static_eval > 166)
+    if (prior_reduction >= 2 && depth >= 2 && static_eval_diff > 166)
         depth -= 1;
 
     // Step 6. Cut off early on the TT (non-PV). The outer test is what the
@@ -285,7 +290,7 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
     if (!ss->in_check) {
         // Order quiets by static-eval difference.
         if (search_move_ok(ss1->current_move) && !ss1->in_check && !prior_capture) {
-            const int diff = eval_diff(ss1->static_eval, ss->static_eval);
+            const int diff = eval_diff(static_eval_diff);
             stats_update(
               &h->main_history[(size_t) flip_color(us) * HIST_UINT16 + (size_t) ss1->current_move],
               diff * 10, HIST_LIMIT_MAIN);

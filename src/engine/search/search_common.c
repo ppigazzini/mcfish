@@ -343,8 +343,8 @@ int correction_value_blend(
     return 14120 * pcv + 9650 * micv + 12401 * (wnpcv + bnpcv) + cntcv;
 }
 
-int eval_diff(int prev_static_eval, int static_eval) {
-    const int raw = -(prev_static_eval + static_eval);
+int eval_diff(int static_eval_diff) {
+    const int raw = -static_eval_diff;
     const int hi = raw < 177 ? raw : 177;
     return (hi > -191 ? hi : -191) + 60;
 }

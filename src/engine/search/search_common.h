@@ -174,8 +174,8 @@ int correction_value_blend(
   int pcv, int micv, int wnpcv, int bnpcv, int cch2, int cch4, int cch6, bool m_ok);
 
 // Order quiets by static-eval difference: clamp the negated sum of the previous
-// and current static evals into [-189, 194] and bias by 60.
-int eval_diff(int prev_static_eval, int static_eval);
+// and current static evals (the node's static_eval_diff) and bias it.
+int eval_diff(int static_eval_diff);
 
 // ---- qsearch blends ----------------------------------------------------
 
