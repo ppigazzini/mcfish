@@ -40,3 +40,13 @@ acc_apply
 # against mcfish's pos_is_draw. RETIRE when upstream keeps the symbol, or by teaching the
 # tool to attribute an inlined callee to its callers.
 is_draw
+
+# UPSTREAM'S move and swap scans are INLINED AWAY since fe7fd5b10 made the scan's
+# direction and its excluded square template parameters: the sse41 oracle at a7af0dc93
+# keeps only update_piece_threats<*, true, nullptr> (nm), the put and remove scans.
+# Counted here on bench 16 1 8 (170436 nodes) with a dirty list: 2,268 puts and 49,479
+# removes, 51,747 -- the oracle's count exactly -- and 122,218 moves and 46,931 swaps
+# at two scans each, so 51,747 + 2 x 169,149 = 390,045, mcfish's count exactly. RETIRE
+# when upstream keeps those symbols, or by teaching the tool to attribute an inlined
+# callee to its callers.
+threats

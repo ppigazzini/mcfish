@@ -14,6 +14,7 @@ src/engine.cpp	src/shell/engine_options.c,src/platform/numa.h,src/shell/engine.c
 src/engine.h	src/shell/engine.h
 src/evaluate.cpp	src/engine/eval/evaluate.c,src/engine/eval/evaluate.h
 src/evaluate.h	src/engine/eval/evaluate.h
+src/geometry.h	src/engine/board/threats.c
 src/history.h	src/engine/search/history.h,src/engine/search/history.c
 src/main.cpp	src/shell/uci.c
 src/memory.cpp	src/platform/memory.h,src/platform/memory.c

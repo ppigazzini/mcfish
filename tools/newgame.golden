@@ -1,4 +1,27 @@
 <engine banner>
+info string Available processors: <cpus>
+info string Using 1 thread
+info string NNUE evaluation using nn-f12a5c2e781c.nnue (131MiB, (131952, 1024, 32, 32, 1))
+info string Network replica 1: <backing>
+info depth 1 seldepth 3 multipv 1 score cp 39 nodes 22 hashfull 0 tbhits 0 pv a2a3 a7a6
+info depth 2 seldepth 3 multipv 1 score cp 90 nodes 114 hashfull 0 tbhits 0 pv e2e4 c7c5
+info depth 3 seldepth 6 multipv 1 score cp 9 nodes 617 hashfull 0 tbhits 0 pv e2e4 d7d5 e4d5 d8d5
+info depth 4 seldepth 5 multipv 1 score cp 40 nodes 807 hashfull 0 tbhits 0 pv b1c3 d7d5
+info depth 5 seldepth 8 multipv 1 score cp 32 nodes 1109 hashfull 0 tbhits 0 pv e2e4 d7d5 e4d5 d8d5
+info depth 6 seldepth 8 multipv 1 score cp 31 nodes 1227 hashfull 0 tbhits 0 pv e2e4 d7d5 e4d5 d8d5
+info depth 7 seldepth 8 multipv 1 score cp 35 nodes 2265 hashfull 0 tbhits 0 pv e2e4 e7e5 b1c3 b8c6
+info depth 8 seldepth 13 multipv 1 score cp 39 nodes 3727 hashfull 1 tbhits 0 pv e2e4 e7e5 g1f3 b8c6 d2d4 e5d4 f3d4 g8f6
+info depth 9 seldepth 11 multipv 1 score cp 40 nodes 4177 hashfull 1 tbhits 0 pv e2e4 c7c5 c2c3 d7d5
+info depth 10 seldepth 19 multipv 1 score cp 30 nodes 19460 hashfull 7 tbhits 0 pv e2e4 e7e5 g1f3 b8c6 d2d4 e5d4 f3d4 g8f6 d4c6 b7c6 f1d3 d7d5 e4d5 c6d5
+info depth 11 seldepth 12 multipv 1 score cp 30 nodes 19641 hashfull 7 tbhits 0 pv e2e4 e7e5 g1f3 b8c6 d2d4 e5d4 f3d4 g8f6 d4c6 b7c6 f1d3
+info depth 12 seldepth 14 multipv 1 score cp 30 nodes 19999 hashfull 7 tbhits 0 pv e2e4 e7e5 g1f3 b8c6 d2d4 e5d4 f3d4 g8f6 d4c6 b7c6 f1d3 d7d5
+bestmove e2e4 ponder e7e5
+info string Available processors: <cpus>
+info string Using 1 thread
+info string NNUE evaluation using nn-f12a5c2e781c.nnue (131MiB, (131952, 1024, 32, 32, 1))
+info string Network replica 1: <backing>
+info depth 1 seldepth 3 multipv 1 score cp 39 nodes 22 hashfull 0 tbhits 0 pv a2a3 a7a6
+bestmove a2a3 ponder a7a6
 
  +---+---+---+---+---+---+---+---+
  | r |   |   |   | k |   |   | r | 8

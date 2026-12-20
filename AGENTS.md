@@ -301,6 +301,16 @@ The consequences an agent gets wrong before reading
   key bit reserved for the side to move. This tree's registry hashes material
   with a private table that reserves no bit and wraps its probe, so the defect
   has no consumer here.
+- **A tier-gated port proves nothing until the binary holds it.** The twentieth
+  sweep (2026-12-20) rode a 26-commit resync and took upstream's ray-space threat
+  updates (`fe7fd5b10`), worth **-1.45%** at avx512icl. The ICL writer they replaced
+  had been ported in July under `#ifdef MCFISH_DIRTY_THREAT_VECTOR`, a macro nothing
+  defines: the avx512icl binary held no `vpcompressb`, and that commit's
+  arch-determinism "proof" compared the scalar path with itself. No gate can see a
+  dead arm, because it benches exactly as the live one does; counting the arm's own
+  instruction in `objdump -d` can. The test step builds at baseline x86-64 and
+  compiles no ICL arm at all, so this sweep's evidence was `upstream-nodes` run on
+  an ICL build and the suite rebuilt at that tier under ASan+UBSan.
 - **A measurement does not transfer, in any direction.** A win in one language's
   codegen can be flat or negative in another's — zfish's runBack inline won 1.0%
   there and measured FLAT here. Re-measure or do not take it, and search the
