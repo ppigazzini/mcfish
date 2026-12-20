@@ -242,6 +242,148 @@ static void move_sorter_write(const MoveSorter *s, ExtMove *moves, size_t count)
         _mm512_mask_storeu_epi64(moves + offset, (__mmask8) ((1u << store_count) - 1u), ext);
     }
 }
+
+    #if defined(__AVX512VBMI__) && defined(__AVX512VBMI2__) && defined(__BMI2__)
+        #define MOVEPICK_ROUTE_QUIETS 1
+    // Route up to 64 quiets to their final slots at once, as upstream's route_quiets does
+    // (movepick.cpp:149, upstream 84420a41c). The moves at or above the limit are the
+    // PREFIX: each becomes the key 64 * score - index, so a descending sort of the keys is
+    // the insertion sort's order, ties included, and a bitonic network sorts them. The
+    // rest are the SUFFIX: the scalar pass moves the entry at the sorted end into each
+    // slot it takes a qualifying move from, so a slot's source is found by following that
+    // chain, and six compositions of the byte map follow it through 64 slots. Both halves
+    // then gather the moves and scores held in registers, so the writes cannot clobber
+    // what is still to be read.
+
+    // Return the lanes 0..15 whose index has bit B set, for the merge masks below.
+        #define ROUTE_LANES_WITH(b) \
+            ((b) == 1 ? 0xAAAA : (b) == 2 ? 0xCCCC : (b) == 4 ? 0xF0F0 : (b) == 8 ? 0xFF00 : 0)
+    // Return the lanes that keep the maximum at step S of a length-L merge: those whose
+    // index agrees on bits L and S.
+        #define ROUTE_MAXIMA(l, s) ((__mmask16) ~(ROUTE_LANES_WITH(l) ^ ROUTE_LANES_WITH(s)))
+
+// Compare-exchange every lane with its partner STEP lanes away. Each shuffle is spelled
+// with its own immediate, so the step folds away wherever it is a constant.
+[[gnu::always_inline]] static inline __m512i
+route_merge_step(__m512i x, int step, __mmask16 maxima) {
+    __m512i y;
+    if (step == 1)
+        y = _mm512_shuffle_epi32(x, _MM_PERM_CDAB);
+    else if (step == 2)
+        y = _mm512_shuffle_epi32(x, _MM_PERM_BADC);
+    else if (step == 4)
+        y = _mm512_shuffle_i32x4(x, x, _MM_PERM_CDAB);
+    else
+        y = _mm512_shuffle_i32x4(x, x, _MM_PERM_BADC);
+    return _mm512_mask_max_epi32(_mm512_min_epi32(x, y), maxima, x, y);
+}
+
+// Merge runs of LENGTH / 2 into sorted runs of LENGTH: upstream's merge_quiet_keys,
+// with its recursion over the step unrolled by hand.
+[[gnu::always_inline]] static inline __m512i route_merge(__m512i x, int length) {
+    if (length >= 16)
+        x = route_merge_step(x, 8, ROUTE_MAXIMA(length, 8));
+    if (length >= 8)
+        x = route_merge_step(x, 4, ROUTE_MAXIMA(length, 4));
+    if (length >= 4)
+        x = route_merge_step(x, 2, ROUTE_MAXIMA(length, 2));
+    return route_merge_step(x, 1, ROUTE_MAXIMA(length, 1));
+}
+
+// Gather the 32-bit lanes SLOTS names from the four-register TABLE.
+[[gnu::always_inline]] static inline __m512i
+route_gather(const __m512i *table, __m512i slots, int n) {
+    __m512i result = _mm512_permutex2var_epi32(table[0], slots, table[1]);
+    if (n > 32) {
+        const __m512i high = _mm512_permutex2var_epi32(table[2], slots, table[3]);
+        result =
+          _mm512_mask_mov_epi32(result, _mm512_test_epi32_mask(slots, _mm512_set1_epi32(32)), high);
+    }
+    return result;
+}
+
+static void route_quiets(ExtMove *dst, int n, int limit) {
+    static_assert(offsetof(ExtMove, move) == 0 && offsetof(ExtMove, value) == 4,
+                  "the deinterleave takes the move from the even lanes and the value from the odd");
+    assert(1 < n && n <= 64);
+
+    __m512i scores[4] = { }, moves[4] = { };
+    alignas(64) int keys[64 + 16];
+    uint64_t selected = 0;
+    int count = 0;
+
+    // Bytes 0..63: the identity map, and its low sixteen as the lane indices.
+    const __m512i all_squares = _mm512_set_epi8(
+      63, 62, 61, 60, 59, 58, 57, 56, 55, 54, 53, 52, 51, 50, 49, 48, 47, 46, 45, 44, 43, 42, 41,
+      40, 39, 38, 37, 36, 35, 34, 33, 32, 31, 30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18,
+      17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0);
+    const __m512i lanes = _mm512_cvtepu8_epi32(_mm512_castsi512_si128(all_squares));
+    const __m512i move_lanes = _mm512_slli_epi32(lanes, 1);
+    const __m512i value_lanes = _mm512_add_epi32(move_lanes, _mm512_set1_epi32(1));
+    __mmask64 valid = _bzhi_u64(~UINT64_C(0), (unsigned) n);
+
+    for (int i = 0; i < n; i += 16) {
+        const __m512i lo = _mm512_maskz_loadu_epi64((__mmask8) valid, dst + i);
+        const __m512i hi =
+          n > i + 8 ? _mm512_maskz_loadu_epi64((__mmask8) _kshiftri_mask64(valid, 8), dst + i + 8)
+                    : _mm512_setzero_si512();
+        moves[i / 16] = _mm512_permutex2var_epi32(lo, move_lanes, hi);
+        const __m512i v = _mm512_permutex2var_epi32(lo, value_lanes, hi);
+        const __mmask16 keep =
+          _mm512_mask_cmpge_epi32_mask((__mmask16) valid, v, _mm512_set1_epi32(limit));
+        valid = _kshiftri_mask64(valid, 16);
+        scores[i / 16] = v;
+        selected |= (uint64_t) keep << i;
+
+        // A quiet scores at most 624000, so every key fits in 32 bits
+        // (64 * 624000 + 63 is about 40M).
+        const __m512i index = _mm512_add_epi32(lanes, _mm512_set1_epi32(i));
+        const __m512i key = _mm512_sub_epi32(_mm512_slli_epi32(v, 6), index);
+        _mm512_storeu_si512(keys + count, _mm512_maskz_compress_epi32(keep, key));
+        count += __builtin_popcount(keep);
+    }
+    _mm512_storeu_si512(keys + count, _mm512_set1_epi32(INT32_MIN));
+
+    // Suffix: map each slot to the slot its entry comes from.
+    __m512i source = _mm512_mask_expand_epi8(all_squares, selected, all_squares);
+        #pragma clang loop unroll(full)
+    for (int i = 0; i < 6; ++i)
+        source = _mm512_permutexvar_epi8(source, source);
+
+    const __m512i unused = _mm512_set1_epi32(INT32_MIN);
+    const __m512i reverse = _mm512_sub_epi32(_mm512_set1_epi32(15), lanes);
+    __m512i sorted[4] = { unused, unused, unused, unused };
+
+    // Prefix: sort the keys with a bitonic network, merging each block into the ones
+    // before it.
+    for (int i = 0; i < count; i += 16) {
+        __m512i first = route_merge(
+          route_merge(route_merge(route_merge(_mm512_load_si512(keys + i), 2), 4), 8), 16);
+
+        for (int j = i / 16; j > 0; --j) {
+            const __m512i last = _mm512_permutexvar_epi32(reverse, first);
+            const __m512i prev = sorted[j - 1];
+            sorted[j] = route_merge(_mm512_min_epi32(prev, last), 16);
+            first = route_merge(_mm512_max_epi32(prev, last), 16);
+        }
+        sorted[0] = first;
+    }
+
+    // Combine: a sorted key names its own source slot in its low six bits, and every
+    // other slot takes the suffix's.
+    for (int i = 0; i < n; i += 16) {
+        const __m512i suffix = _mm512_cvtepu8_epi32(_mm512_castsi512_si128(source));
+        source = _mm512_shuffle_i32x4(source, source, _MM_SHUFFLE(0, 3, 2, 1));
+        const __m512i prefix = sorted[i / 16];
+        const __m512i slots = _mm512_mask_sub_epi32(suffix, _mm512_cmpgt_epi32_mask(prefix, unused),
+                                                    _mm512_setzero_si512(), prefix);
+
+        const MoveSorter routed = { .sorted_values = route_gather(scores, slots, n),
+                                    .sorted_moves = route_gather(moves, slots, n) };
+        move_sorter_write(&routed, dst + i, (size_t) (n - i < 16 ? n - i : 16));
+    }
+}
+    #endif
 #elif defined(__GNUC__) && defined(__SSE2__)
     #define MOVE_SORTER_RANKED 1
 // Sort up to 32 qualifying moves by rank below AVX-512, as upstream's generic-vector
@@ -353,6 +495,17 @@ static void sort_all(ExtMove *entries, size_t count) {
 static void partial_insertion_sort(ExtMove *entries, size_t count, int limit) {
     if (count == 0)
         return;
+
+#ifdef MOVEPICK_ROUTE_QUIETS
+    // sort_all takes the admitting limit, so every call here can route. A single
+    // move is already in place.
+    assert(limit != INT32_MIN);
+    if (count <= 64) {
+        if (count > 1)
+            route_quiets(entries, (int) count, limit);
+        return;
+    }
+#endif
 
     size_t sorted_end = 0;
     size_t scan = 0;

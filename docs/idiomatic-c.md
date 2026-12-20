@@ -615,6 +615,7 @@ more of the same class (below the table):
 | dual hyperbola quintessence (`attacks.h:91`) | `__AVX2__` | magic bitboards — 841 KiB of random-access tables becomes 3 KiB of L1-resident structs, and both ray sets come out of one pass |
 | `MoveSorter` (`movepick.cpp:50`) | `__AVX512F__` | the scalar insertion sort's leading run |
 | ranked `MoveSorter` (`movepick.cpp:91`) | `__SSE2__`, below `__AVX512F__` | the quiet sort's leading run |
+| `route_quiets` (`movepick.cpp:149`) | `__AVX512VBMI__` + `VBMI2` + `__BMI2__` | the quiet partial sort of up to 64 moves |
 | `write_multiple_dirties` (`position.cpp:1157`) | `__AVX512VBMI__` + `VBMI2` | the scalar dirty-threat loop, in the hottest board function there is |
 
 Two NNUE ports fit the identical pattern — upstream reaches a narrower-tier body
