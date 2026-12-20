@@ -100,9 +100,11 @@ TimemanOutput timeman_compute(TimemanInput input) {
     // game time for the current move, so also cap to a percentage of available
     // game time.
     if (input.movestogo == 0) {
-        // Extra time according to time_left
+        // Extra time according to time_left, in milliseconds: under nodestime it is a
+        // node count, so divide it back first (timeman.cpp:123, upstream a5b0d449b).
         if (original_time_adjust < 0)
-            original_time_adjust = 0.3272 * log10((double) time_left) - 0.4141;
+            original_time_adjust =
+              0.3272 * log10((double) time_left / (double) scale_factor) - 0.4141;
 
         // Calculate time constants based on current time left.
         const double log_time_in_sec = log10((double) scaled_time / 1000.0);
