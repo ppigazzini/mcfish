@@ -3640,17 +3640,33 @@ do_tb() {
   actual=$(cd "$RESOURCES_DIR" && tb_fingerprint "$ROOT/$BIN" "$tbpath" "$ROOT/tools/cases/tb.fens")
   # Compare only the lines this run could produce, so an absent set narrows the
   # gate instead of failing it -- while the message above keeps that visible.
-  if diff -u <(grep -E "^($(printf '%s' "$actual" | cut -d' ' -f1 | paste -sd'|'))\b" tools/tb.golden) \
+  if ! diff -u <(grep -E "^($(printf '%s' "$actual" | cut -d' ' -f1 | paste -sd'|'))\b" tools/tb.golden) \
              <(printf '%s\n' "$actual") ; then
-    if [[ -n $tbpath ]]; then
-      green "tb gate passed (discovery + root probe)"
-    else
-      green "tb gate passed (discovery only -- probe unexercised)"
-    fi
-  else
     red "tb gate: drifted from tools/tb.golden"
     return 1
   fi
+  if [[ -z $tbpath ]]; then
+    green "tb gate passed (discovery only -- probe unexercised)"
+    return 0
+  fi
+
+  # Upstream 666af41fc's TestSyzygy case. A node limit stops a MultiPV iteration
+  # before the move being searched has a score, and the TB re-rank must not read its
+  # -VALUE_INFINITE as a proven mate. No output shows it -- the release binary prints
+  # the oracle's lines either way -- so only an assert sees it: drive the debug build,
+  # which aborted here before the fix. The quit waits, or it stops the search first.
+  need_debug_binary
+  local dbg rc=0
+  dbg=$({ printf 'setoption name SyzygyPath value %s\nsetoption name MultiPV value 4\n' "$tbpath"
+          printf 'position fen 2k5/8/8/8/8/8/1PK5/8 w - - 0 1\ngo nodes 100\n'
+          sleep 1; printf 'quit\n'; } \
+        | ( cd "$RESOURCES_DIR" && timeout 60 "$ROOT/build/mcfish-debug" ) 2>&1) || rc=$?
+  if [[ $rc -ne 0 ]] || ! grep -q '^bestmove ' <<< "$dbg"; then
+    printf '%s\n' "$dbg" | tail -3
+    red "tb gate: the stopped MultiPV search failed under the debug build (exit $rc)"
+    return 1
+  fi
+  green "tb gate passed (discovery + root probe + stopped MultiPV under asserts)"
 }
 
 # Re-derive tools/tb.golden from the ORACLE, never from mcfish. The oracle is run

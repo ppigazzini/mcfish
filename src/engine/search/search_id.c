@@ -358,10 +358,12 @@ bool iterative_deepening(SearchCtx *ctx, SearchIdState *id) {
                 // after a repetition for wins, and for losses with drawing chances. In
                 // MultiPV analysis that can leave mate scores out of order, so once the
                 // search proves a mate or mated-in score, rank such a line by it
-                // (search.cpp:497-523, upstream 4c3a14e8d).
+                // (search.cpp:497-523, upstream 4c3a14e8d). Only a completed search
+                // proves one: a stopped iteration can leave the move it was searching
+                // at -VALUE_INFINITE, which reads as mated (upstream 666af41fc).
                 if (ctx->tb_config.root_in_tb) {
                     RootMove *const searched = &ctx->root_moves[ctx->pv_idx];
-                    if (!root_move_is_inexact(searched)) {
+                    if (!id_stopped(ctx) && !root_move_is_inexact(searched)) {
                         assert(!((searched->tb_rank >= 0 && value_is_mated(searched->score))
                                  || (searched->tb_rank <= 0 && value_is_mate(searched->score))));
                         if (searched->tb_rank > 0 && value_is_mate(searched->score)) {
