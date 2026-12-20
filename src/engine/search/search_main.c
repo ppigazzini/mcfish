@@ -372,9 +372,8 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
             while ((move = movepick_next(&mp)) != MOVE_NONE) {
                 if (move == excluded_move)
                     continue;
-                const bool capture = search_capture_stage(pos, move);
-                assert(capture);
-                search_do_move(ctx, pos, move, &st, search_gives_check(pos, move), capture, ss);
+                assert(search_capture_stage(pos, move));
+                search_do_move(ctx, pos, move, &st, search_gives_check(pos, move), true, ss);
                 Value value = (Value) -qsearch_node_nonpv(ctx, pos, ss + 1, -pc_beta, -pc_beta + 1);
                 if (value >= pc_beta && probcut_depth > 0)
                     value = (Value) -search_node_nonpv(ctx, pos, ss + 1, -pc_beta, -pc_beta + 1,
