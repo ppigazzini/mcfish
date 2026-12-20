@@ -145,10 +145,12 @@ enum { STACK_PAD = 7, STACK_SIZE = STACK_PAD + MAX_PLY + 10 };
 
 // Carry the Syzygy settings the root ranking resolved. `cardinality` is 0 in a
 // build with no SyzygyPath, which is what keeps the in-search Step 7 probe out
-// of the default node count entirely.
+// of the default node count entirely. `dtz_ranked` says the moves were ranked with
+// DTZ rather than by WDL alone, which is what the PV extension may follow.
 typedef struct {
     int32_t cardinality;
     bool root_in_tb;
+    bool dtz_ranked;
     bool use_rule50;
     int32_t probe_depth;
 } TbConfig;

@@ -310,7 +310,7 @@ seven of them.
 
 | step | what it proves here | owned by |
 |---|---|---|
-| `tb` | discovery, the root DTZ/WDL ranking and the probe path, against an oracle-derived golden; and, through the debug build, that a MultiPV search a node limit stops does not trip the TB re-rank's assert | this page |
+| `tb` | discovery, the root DTZ/WDL ranking and the probe path, against an oracle-derived golden; through the debug build, that a MultiPV search a node limit stops does not trip the TB re-rank's assert; and that with `Syzygy50MoveRule` off the PV extension ends, on a WDL-only KRvK and a KPvK repetition draw | this page |
 | `tb-fetch` | nothing — it fetches, and verifies each file's Syzygy magic so a mirror's error page cannot masquerade as a table | this page |
 | `tb-update` | nothing — it re-derives `tools/tb.golden` from the ORACLE, and refuses without the full set | this page |
 | `tb-cursed` | the DTZ > 100 cursed-win / blessed-loss branches no 3-man table reaches. Needs `./build.sh tb-fetch 5`, which the parity workflow fetches | this page |

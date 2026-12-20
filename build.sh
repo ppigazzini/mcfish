@@ -3680,7 +3680,52 @@ do_tb() {
     red "tb gate: the stopped MultiPV search failed under the debug build (exit $rc)"
     return 1
   fi
-  green "tb gate passed (discovery + root probe + stopped MultiPV under asserts)"
+
+  # Upstream 5898814ff's two TestSyzygy cases. With Syzygy50MoveRule off the PV
+  # extension walked drawn lines without end, and the engine never sent bestmove, not
+  # even after stop. Each must answer inside the deadline with every score of the kind
+  # its table proves: KRvK is won whatever the clock with only WDL tables, and after
+  # this history Black's b8c8 draws by repetition.
+  local wdl; wdl=$(mktemp -d)
+  cp "$tbpath"/*.rtbw "$wdl"/
+  tb_hang_case "$wdl" 'fen 8/8/8/2k5/3R4/5K2/8/8 w - - 94 150' 'depth 10' \
+    'score (cp 20000|mate )' 'WDL-only KRvK, rule off' || rc=1
+  rm -rf "$wdl"
+  tb_hang_case "$tbpath" \
+    'fen 2k5/8/3P4/2K5/8/8/8/8 w - - 0 100 moves c5c6 c8b8 c6b5 b8c8 b5c6 c8b8 c6c5' 'depth 8' \
+    'score cp 0 ' 'KPvK repetition draw, rule off' || rc=1
+  [[ $rc -eq 0 ]] || return 1
+  green "tb gate passed (discovery + root probe + stopped MultiPV under asserts + rule-off PVs)"
+}
+
+# Drive one Syzygy50MoveRule-off search and require a bestmove within 30s, with every
+# info score matching $4. The writer waits for the bestmove before it quits, so the
+# quit cannot cut a search short, and a hang reads as the deadline, not as a pass.
+# shellcheck disable=SC2094  # $out is POLLED by the writer and WRITTEN by the engine --
+# two processes, the shape transcript_drive has too.
+tb_hang_case() {
+  local path=$1 pos=$2 go=$3 want=$4 label=$5 out rc=0 bad
+  out=$(mktemp)
+  {
+    printf 'setoption name SyzygyPath value %s\nsetoption name Syzygy50MoveRule value false\n' "$path"
+    printf 'ucinewgame\nposition %s\ngo %s\n' "$pos" "$go"
+    local i
+    for i in $(seq 1 300); do
+      grep -q '^bestmove' "$out" && break
+      sleep 0.1
+    done
+    printf 'quit\n'
+  } | ( cd "$RESOURCES_DIR" && timeout 60 "$ROOT/$BIN" ) > "$out" 2>&1 || rc=$?
+  bad=$(grep -E '^info .* score ' "$out" | grep -cvE "$want" || true)
+  if [[ $rc -ne 0 ]] || ! grep -q '^bestmove' "$out"; then
+    red "tb gate: $label: no bestmove within the deadline (exit $rc)"
+    rm -f "$out"; return 1
+  elif [[ $bad -ne 0 ]] || ! grep -qE "$want" "$out"; then
+    grep -E '^info .* score ' "$out" | grep -vE "$want" | head -3
+    red "tb gate: $label: $bad score line(s) not matching '$want'"
+    rm -f "$out"; return 1
+  fi
+  rm -f "$out"
 }
 
 # Re-derive tools/tb.golden from the ORACLE, never from mcfish. The oracle is run

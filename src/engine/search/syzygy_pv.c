@@ -221,8 +221,19 @@ void syzygy_extend_pv(Position *pos, bool use_deadline, size_t multipv, RootMove
         const TbConfig config = tb_rank_moves(pos, slot, ranked, n, RANK_DTZ_YES, pos->st->rule50,
                                               pos_has_repeated(pos), deadline_expired, &deadline);
 
+        if (!config.root_in_tb)
+            break;
+
+        // A best move that only draws makes the line a draw. Without DTZ the walk
+        // does not follow it, and without the fifty-move rule nothing would end it,
+        // so stop here (search.cpp:2239, upstream 5898814ff).
+        if (ranked[0].tb_score == VALUE_DRAW && (!config.dtz_ranked || !rule50)) {
+            *v = VALUE_DRAW;
+            break;
+        }
+
         // Without DTZ there is no mate to walk toward, so stop rather than guess.
-        if (!config.root_in_tb || config.cardinality > 0)
+        if (!config.dtz_ranked)
             break;
 
         const Move pv_move = ranked[0].raw_move;
@@ -238,8 +249,9 @@ void syzygy_extend_pv(Position *pos, bool use_deadline, size_t multipv, RootMove
     // Reaching a draw here is exceptional: it needs a position whose fifty-move
     // counter was already non-optimal when it was reached on the board, which DTZ
     // rounding cannot always rank correctly. Report the line that was actually
-    // found rather than the score that was believed.
-    if (pos_is_draw(pos, 0))
+    // found rather than the score that was believed. With the rule off, only a
+    // repetition draws (search.cpp:2268).
+    if (rule50 ? pos_is_draw(pos, 0) : pos_is_repetition(pos, 0))
         *v = VALUE_DRAW;
 
     for (size_t i = made; i > 0; --i)

@@ -55,6 +55,7 @@ static TbConfig load_tb_config(void) {
     TbConfig config = {
         .cardinality = OptionSyzygyProbeLimit(),
         .root_in_tb = false,
+        .dtz_ranked = false,
         .use_rule50 = OptionSyzygy50MoveRule(),
         .probe_depth = OptionSyzygyProbeDepth(),
     };
@@ -200,15 +201,14 @@ static bool rank_root_moves_wdl(
 
         int32_t wdl = WDL_DRAW;
         bool probe_failed = false;
-        // `rule50` is the option, and this test used to ignore it -- upstream's
-        // root_probe_wdl spells a bare `is_draw(1)` where root_probe above spells
-        // `(rule50 && is_draw(1)) || is_repetition(1)`. Every root move therefore
-        // became WDL_DRAW once the halfmove clock crossed 99, so with
-        // Syzygy50MoveRule off -- the setting that says the clock does NOT end the
-        // game -- a won position was ranked and scored as drawn, and the caller then
-        // zeroed the cardinality and stopped probing during the search. A repetition
-        // is a draw under either setting, which is why only the clock half takes the
-        // flag. Reached whenever DTZ ranking is unavailable, i.e. a WDL-only corpus.
+        // `rule50` is the option, as in the DTZ ranking above (tbprobe.cpp:1924).
+        // Upstream spelled a bare `is_draw(1)` here until 5898814ff, and this tree
+        // took the guard first: without it every root move became WDL_DRAW once the
+        // halfmove clock crossed 99, so with Syzygy50MoveRule off -- the setting that
+        // says the clock does NOT end the game -- a won position was ranked and scored
+        // as drawn. A repetition is a draw under either setting, which is why only the
+        // clock half takes the flag. Reached whenever DTZ ranking is unavailable, i.e.
+        // a WDL-only corpus.
         if (!((rule50 == RULE50_APPLY && pos_is_draw(pos, 1)) || pos_is_repetition(pos, 1))) {
             const TbProbeResult probe = probe_position(pos);
             probe_failed = probe.wdl_state == PROBE_FAIL;
@@ -284,6 +284,7 @@ TbConfig tb_rank_moves(Position *pos,
     }
 
     if (config.root_in_tb) {
+        config.dtz_ranked = dtz_available;
         tb_stable_sort_by_rank(ranked, count);
         // Probe during search only when DTZ is unavailable and we are not winning.
         if (dtz_available || ranked[0].tb_score <= VALUE_DRAW)
