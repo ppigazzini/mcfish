@@ -664,13 +664,16 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
                 // the move).
                 if (pv_node && !root_node)
                     pv_update(ss->pv, move, (ss + 1)->pv);
-                if (value >= beta) {
+                if (value < beta) {
+                    // Reduce the other moves once one has improved the score.
+                    if (depth > 3 && depth < 12 && !value_is_decisive(value))
+                        depth -= 3;
+                    assert(depth > 0);
+                    alpha = value;
+                } else {
                     ss->cutoff_cnt += (int) (extension < 2 || pv_node);
-                    break;
+                    break;  // Fail high
                 }
-                if (depth > 3 && depth < 12 && !value_is_decisive(value))
-                    depth -= 3;
-                alpha = value;
             }
         }
 
@@ -683,7 +686,7 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
     }
 
     // Step 23. Adjust for mate / stalemate / fail-high.
-    if (best_value >= beta && !value_is_decisive(best_value) && !value_is_decisive(alpha))
+    if (!value_is_decisive(best_value) && best_value > beta && !value_is_decisive(alpha))
         best_value = (Value) ((best_value * depth + beta) / (depth + 1));
 
     if (move_count == 0) {

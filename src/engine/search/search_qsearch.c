@@ -132,7 +132,7 @@ __attribute__((always_inline)) static inline Value qsearch_node_impl(
             assert(!value_is_decisive(best_value));
             best_value = qsearch_stand_pat_blend(best_value, beta);
             if (!ss->tt_hit)
-                search_tt_save(writer, pos_key, VALUE_NONE, false, BOUND_LOWER, DEPTH_UNSEARCHED,
+                search_tt_save(writer, pos_key, VALUE_NONE, false, BOUND_NONE, DEPTH_UNSEARCHED,
                                MOVE_NONE, unadjusted_static_eval);
             return best_value;
         }
