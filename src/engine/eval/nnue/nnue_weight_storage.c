@@ -19,19 +19,11 @@
 
 #define NNUE_NAME_MAX 256
 
-// Track the loaded-net identity: the current EvalFile name, its description, and
-// the initialized flag. The load path owns these.
+// Track the loaded-net identity: the current EvalFile name and the initialized
+// flag. The load path owns these.
 static bool NnInitialized = false;
 static char NnCurrent[NNUE_NAME_MAX + 1];
 static size_t NnCurrentLen = 0;
-
-// Hold the description at its OWN length, not a fixed one, as upstream keeps it in a
-// std::string (EvalFile::netDescription): the shipped net's is 84 bytes, and nothing
-// bounds the next one. Upstream reads it back nowhere since its export stopped
-// re-serialising the net (5266764b1), and keeps it anyway; so does this tree.
-static char *NnDescription = nullptr;
-static size_t NnDescriptionLen = 0;
-static char NnNoDescription[1] = { '\0' };
 
 static NnueLayerStackTable LayerStackTable;
 
@@ -97,39 +89,17 @@ void nnue_mark_initialized(void) { NnInitialized = true; }
 
 bool nnue_is_initialized(void) { return NnInitialized; }
 
-void nnue_set_loaded_state(const char *current,
-                           size_t current_len,
-                           const char *description,
-                           size_t description_len) {
+void nnue_set_loaded_state(const char *current, size_t current_len) {
     const size_t cl = current_len < NNUE_NAME_MAX ? current_len : NNUE_NAME_MAX;
     memcpy(NnCurrent, current, cl);
     NnCurrent[cl] = '\0';
     NnCurrentLen = cl;
-
-    free(NnDescription);
-    NnDescription = malloc(description_len + 1);
-    if (NnDescription == nullptr) {
-        NnDescriptionLen = 0;
-        return;
-    }
-    memcpy(NnDescription, description, description_len);
-    NnDescription[description_len] = '\0';
-    NnDescriptionLen = description_len;
 }
 
 const char *nnue_nn_current(size_t *len) {
     if (len != nullptr)
         *len = NnCurrentLen;
     return NnCurrent;
-}
-
-const char *nnue_nn_description(size_t *len) {
-    if (len != nullptr)
-        *len = NnDescriptionLen;
-    // Answer with an empty string rather than null when no net has loaded: every
-    // caller prints or hashes the result, and NUL-termination is this function's
-    // contract.
-    return NnDescription != nullptr ? NnDescription : NnNoDescription;
 }
 
 bool nnue_equal_current_name(const char *target, size_t target_len) {
@@ -191,7 +161,4 @@ void nnue_weight_storage_free(void) {
     NnInitialized = false;
     NnCurrent[0] = '\0';
     NnCurrentLen = 0;
-    free(NnDescription);
-    NnDescription = nullptr;
-    NnDescriptionLen = 0;
 }

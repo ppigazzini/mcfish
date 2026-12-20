@@ -1332,7 +1332,7 @@ static void test_nnue_parse_poison(void) {
 
     // Clear the loaded-net identity so network_load parses again instead of
     // taking its wanted-net-is-resident early-out.
-    nnue_set_loaded_state("", 0, "", 0);
+    nnue_set_loaded_state("", 0);
     CHECK(eval_nnue_load("resources/", nullptr), "re-parse over the poisoned arena");
 
     // The parse is deterministic, so every block must come back byte-identical:

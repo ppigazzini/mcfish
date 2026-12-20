@@ -61,13 +61,4 @@ size_t nnue_layer_stack_content_hash(const uint8_t *fc0_biases,
                                      const uint8_t *fc2_weights,
                                      size_t fc2_weights_len);
 
-// Compute the eval-file identity hash: combine the byte hashes of the default
-// name, the current name, and the net description.
-size_t nnue_eval_file_content_hash(const char *default_name,
-                                   size_t default_name_len,
-                                   const char *current,
-                                   size_t current_len,
-                                   const char *description,
-                                   size_t description_len);
-
 #endif  // MCFISH_NNUE_HASH_H

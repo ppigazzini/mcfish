@@ -180,17 +180,3 @@ uint32_t nnue_network_hash_value(void) {
     return nnue_feature_transformer_hash_value() ^ nnue_architecture_hash_value()
          ^ NNUE_LAYER_STACK_TABLE_HASH;
 }
-
-size_t nnue_eval_file_content_hash(const char *default_name,
-                                   size_t default_name_len,
-                                   const char *current,
-                                   size_t current_len,
-                                   const char *description,
-                                   size_t description_len) {
-    size_t h = 0;
-    nnue_hash_combine(&h,
-                      (size_t) nnue_hash_bytes((const uint8_t *) default_name, default_name_len));
-    nnue_hash_combine(&h, (size_t) nnue_hash_bytes((const uint8_t *) current, current_len));
-    nnue_hash_combine(&h, (size_t) nnue_hash_bytes((const uint8_t *) description, description_len));
-    return h;
-}

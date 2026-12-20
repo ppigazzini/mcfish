@@ -22,12 +22,11 @@
 
 static constexpr char InternalDir[] = "<internal>";
 
-// Describe the .nnue header: the version, the architecture hash the file commits
-// to, and the free-text description that follows it.
+// Describe the .nnue header: the version and the architecture hash the file commits
+// to. A free-text description follows them, which nothing reads, so the parse skips
+// it (network.cpp:290, upstream 990f6b281).
 typedef struct {
     uint32_t hash_value;
-    const uint8_t *description;
-    size_t description_len;
 } Header;
 
 // Render a NUL-terminated message on the heap, or nullptr when the allocation fails.
@@ -81,8 +80,6 @@ static bool read_header(const uint8_t *bytes, size_t len, size_t *offset, Header
         return false;
 
     out->hash_value = hash_value;
-    out->description = bytes + *offset;
-    out->description_len = description_len;
     *offset += description_len;
     return true;
 }
@@ -214,8 +211,7 @@ static bool load_network_bytes(const uint8_t *bytes,
         return false;
 
     nnue_set_layer_stack_table(&table);
-    nnue_set_loaded_state(current_name, current_name_len, (const char *) header.description,
-                          header.description_len);
+    nnue_set_loaded_state(current_name, current_name_len);
     // Trust the parse as the sole source of weights; the offset == len check above
     // verifies the consumed-byte count, and the eval gates verify the values.
     return true;

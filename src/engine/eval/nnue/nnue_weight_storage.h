@@ -32,19 +32,13 @@ typedef enum : uint8_t {
 void nnue_mark_initialized(void);
 bool nnue_is_initialized(void);
 
-// Record the name and description of the net just loaded. The NAME is truncated to
-// the fixed 256-byte buffer, as the EvalFile option itself is; the DESCRIPTION is
-// kept whole, as upstream's std::string keeps it.
-void nnue_set_loaded_state(const char *current,
-                           size_t current_len,
-                           const char *description,
-                           size_t description_len);
+// Record the name of the net just loaded, truncated to the fixed 256-byte buffer, as
+// the EvalFile option itself is.
+void nnue_set_loaded_state(const char *current, size_t current_len);
 
-// Return the loaded net's name / description. Both are NUL-terminated for
-// printing; *LEN, when non-null, receives the byte length, which is what a
-// comparison must use — a description may contain embedded NULs.
+// Return the loaded net's name, NUL-terminated for printing; *LEN, when non-null,
+// receives the byte length.
 const char *nnue_nn_current(size_t *len);
-const char *nnue_nn_description(size_t *len);
 
 // Report whether the loaded net's name equals TARGET.
 bool nnue_equal_current_name(const char *target, size_t target_len);
