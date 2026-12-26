@@ -37,6 +37,13 @@ enum { KIND_CAPTURES = 0, KIND_QUIETS = 1, KIND_EVASIONS = 2 };
 
 enum { GOOD_QUIET_THRESHOLD = -14000 };
 
+// Sort the quiets down to this score per ply of depth. From FULL_QUIET_SORT_DEPTH on that
+// is below GOOD_QUIET_THRESHOLD, so every good quiet is in the sorted part.
+enum { QUIET_SORT_SCALE = -3560, FULL_QUIET_SORT_DEPTH = 4 };
+static_assert(QUIET_SORT_SCALE * FULL_QUIET_SORT_DEPTH <= GOOD_QUIET_THRESHOLD
+                && QUIET_SORT_SCALE * (FULL_QUIET_SORT_DEPTH - 1) > GOOD_QUIET_THRESHOLD,
+              "the first depth whose sort reaches the good-quiet threshold");
+
 // Return the squares from which PT gives check to the side not to move.
 // Read the check squares cached by set_extra_bitboards (position.c). check_squares[KING]
 // is 0, so a KING mover (castling is encoded king-captures-rook) reports no direct
@@ -634,9 +641,10 @@ static Move select_good_capture(MovePicker *mp) {
     return MOVE_NONE;
 }
 
-// Return the next quiet scoring above GOOD_QUIET_THRESHOLD, copying the losing ones
-// behind the bad captures for MP_BAD_MOVES to replay after them, in the order they
-// were met -- upstream's GOOD_QUIET filter (movepick.cpp:323).
+// Return the next quiet scoring above GOOD_QUIET_THRESHOLD -- upstream's GOOD_QUIET
+// filter (movepick.cpp:323). From FULL_QUIET_SORT_DEPTH on every move behind the first
+// loser is a loser too, so stop there, with the cursor on it. Below that depth copy each
+// loser behind the bad captures, in the order they are met.
 static Move select_good_quiet(MovePicker *mp) {
     while (mp->cur < mp->end_cur) {
         const ExtMove entry = mp->moves[mp->cur++];
@@ -644,6 +652,10 @@ static Move select_good_quiet(MovePicker *mp) {
         if (entry.move != mp->tt_move) {
             if (entry.value > GOOD_QUIET_THRESHOLD)
                 return entry.move;
+            if (__builtin_expect(mp->depth >= FULL_QUIET_SORT_DEPTH, 1)) {
+                --mp->cur;
+                break;
+            }
             mp->moves[mp->end_bad_moves++] = entry;
         }
     }
@@ -673,9 +685,18 @@ static Move walk_lists(MovePicker *mp) {
         if (walk_move != MOVE_NONE)
             return walk_move;
 
-        // Replay the losers: the bad captures, then the bad quiets copied after them.
-        mp->cur = 0;
-        mp->end_cur = mp->end_bad_moves;
+        // Replay the losers: the bad captures, then the bad quiets.
+        if (mp->cur < mp->end_cur) {
+            // The quiets stay where the sort left them. Move the bad captures up against
+            // them, last one first: the slots in front of the cursor are consumed.
+            size_t from = mp->end_bad_captures;
+            mp->end_bad_captures = mp->cur;
+            while (from != 0)
+                mp->moves[--mp->cur] = mp->moves[--from];
+        } else {
+            mp->cur = 0;
+            mp->end_cur = mp->end_bad_moves;
+        }
         mp->stage = MP_BAD_MOVES;
     }
 
@@ -728,7 +749,7 @@ static Move walk_lists(MovePicker *mp) {
                 const size_t count = score_list(mp, KIND_QUIETS, mp->moves + mp->cur);
 
                 mp->end_cur = mp->cur + count;
-                partial_insertion_sort(mp->moves + mp->cur, count, -3560 * mp->depth);
+                partial_insertion_sort(mp->moves + mp->cur, count, QUIET_SORT_SCALE * mp->depth);
                 mp->stage = MP_GOOD_QUIET;
                 return walk_lists(mp);
             }
