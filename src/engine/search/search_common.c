@@ -258,11 +258,11 @@ const uint16_t *search_reductions_table(void) {
 
 int reduction_of(const uint16_t *reductions, int depth, int move_number, bool improving) {
     const int reduction_scale = reductions[depth] * reductions[move_number];
-    // Scale the not-improving term by the flag rather than selecting on it, exactly
-    // as upstream writes `!i * reductionScale * 193 / 512` (search.cpp:1902): the
-    // conditional form compiles to a branch inlined into the move loop, and
-    // `improving` is not predictable from the branch address alone.
-    return reduction_scale + (int) !improving * reduction_scale * 193 / 512 + 961;
+    // Upstream adds `!i * reductionScale * 193 / 512` (search.cpp:1902). For a whole number
+    // x, x + x * 193 / 512 is x * 705 / 512, so the flag picks the factor of one multiply.
+    // It must stay a pick and not a branch: `improving` is not predictable from the
+    // branch address alone.
+    return reduction_scale * (improving ? 512 : 512 + 193) / 512 + 961;
 }
 
 int lmr_ttpv_reduction(bool pv_node, bool value_gt_alpha, bool depth_ge, bool cut_node) {
