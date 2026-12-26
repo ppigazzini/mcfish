@@ -686,7 +686,10 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
     }
 
     // Step 23. Adjust for mate / stalemate / fail-high.
-    if (!value_is_decisive(best_value) && best_value > beta && !value_is_decisive(alpha))
+    // With alpha < beta < best_value, an upper bound on best_value and a lower one on
+    // alpha leave both of them undecided.
+    if (best_value > beta && best_value < VALUE_TB_WIN_IN_MAX_PLY
+        && alpha > VALUE_TB_LOSS_IN_MAX_PLY)
         best_value = (Value) ((best_value * depth + beta) / (depth + 1));
 
     if (move_count == 0) {
