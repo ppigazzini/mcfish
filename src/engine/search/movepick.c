@@ -21,8 +21,16 @@
 // Index the piece values by PIECE, not by PieceType: the capture and evasion
 // scorers read `PieceValue[pos.piece_on(to))]` straight off the board, so the
 // table repeats for the black half and leaves the two encoding gaps at 0.
+enum { PAWN_V = 208, KNIGHT_V = 781, BISHOP_V = 825, ROOK_V = 1276, QUEEN_V = 2538 };
 static constexpr int PieceValues[PIECE_NB] = {
-    0, 208, 781, 825, 1276, 2538, 0, 0, 0, 208, 781, 825, 1276, 2538, 0, 0,
+    0, PAWN_V, KNIGHT_V, BISHOP_V, ROOK_V, QUEEN_V, 0, 0,
+    0, PAWN_V, KNIGHT_V, BISHOP_V, ROOK_V, QUEEN_V, 0, 0,
+};
+
+// Weigh a quiet's step out of, or into, the reach of a cheaper piece: 20 times the
+// mover's value, multiplied here so the scoring loop does not.
+static constexpr int LesserThreatWeights[PIECE_TYPE_NB] = {
+    0, 20 * PAWN_V, 20 * KNIGHT_V, 20 * BISHOP_V, 20 * ROOK_V, 20 * QUEEN_V, 0,
 };
 
 enum { KIND_CAPTURES = 0, KIND_QUIETS = 1, KIND_EVASIONS = 2 };
@@ -132,7 +140,7 @@ static size_t score_list(const MovePicker *mp, int kind, ExtMove *out) {
             const int threat_term = (int) (threat >> from & 1) - (int) (threat >> to & 1);
 
             value = 2 * main_history + 2 * pawn_history + continuation_sum
-                  + PieceValues[pt] * 20 * threat_term;
+                  + LesserThreatWeights[pt] * threat_term;
 
             // A statement rather than a multiply by the predicate. The short circuit is
             // already a branch, and the product makes its NOT-taken arm materialise a
