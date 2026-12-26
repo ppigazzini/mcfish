@@ -4,7 +4,7 @@
 
 #include <assert.h>
 
-#include "nnue_accumulator.h"  // NNUE_HALF_DIMENSIONS
+#include "nnue_architecture.h"
 #include "simd.h"
 
 // Set the lane count for the feature-transformer weight-row add/sub tile, matching
