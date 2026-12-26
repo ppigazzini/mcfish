@@ -69,21 +69,25 @@
 # its sparse index alone outrunning the file. The format records nothing that says
 # which value was meant, so a reader cannot detect these and must not pretend to;
 # what it must do is stay inside its arrays and keep answering. A different bar,
-# not a weaker one -- and it discriminates: with the `sym >= symlen_size` bound
-# removed, `symbol-past-end` is an ASan heap-buffer-overflow.
+# not a weaker one. `symbol-past-end` is the exception: the load-time alphabet proof
+# sees its symbol, so the reader refuses it, and with that proof removed it is an ASan
+# heap-buffer-overflow in the decode loop.
 #
 # What a refusal means here, and all four parts are checked:
 #
-#   * the process exits 0 -- not a signal, not an abort;
+#   * the process exits 1, as upstream's does -- not a signal, not an abort, not 0;
 #   * no sanitizer reports anything;
-#   * it prints a diagnostic naming the file, so an operator can act. A silent
-#     refusal is half a refusal: the table is not being used and nothing says so;
-#   * it still answers. A parser that takes the engine down with it has not
-#     refused the file, it has been defeated by it.
+#   * it prints a diagnostic naming the file, so an operator can act;
+#   * it plays no move. The user named the directory, so an engine that dropped the
+#     table and answered would be playing without what it was told to use.
+#
+# The exit is awaited with stdin open and quiet, as a GUI leaves it. `worker-refusal` is
+# `bad-magic` met by the search threads: its root has four men and no table, so only the
+# capture under it opens the file.
 #
 # And one negative control, which is the half that keeps the other four honest: a
 # CLEAN corpus must emit no diagnostic at all. Without it "always print Corrupt"
-# passes every row above.
+# passes every diagnostic row above.
 #
 # Run against the asan+ubsan build, so an out-of-bounds read the shipped binary
 # would absorb into mmap's page padding is REPORTED rather than survived. A gate
@@ -246,6 +250,7 @@ PY
 # can only make king moves.
 KQVK_FEN="4k3/8/8/8/8/8/8/3QK3 w - - 0 1"
 KPVKP_FEN="8/3k4/8/1K4p1/6P1/8/8/8 b - - 0 1"
+KQVKR_FEN="4k3/8/8/8/8/8/3r4/3QK3 w - - 0 1"
 
 # name              | generator           | probe (default KQVK_FEN)
 FIXTURES=(
@@ -256,6 +261,7 @@ FIXTURES=(
   "bad-magic         |bad_magic"
   "symlen-past-domain |symlen_past_domain"
   "symmetric-dtz-black |symmetric_dtz_black |$KPVKP_FEN"
+  "worker-refusal    |bad_magic           |$KQVKR_FEN"
 )
 
 PASS=0; FAIL=0
@@ -269,12 +275,28 @@ probe() {
       | ( cd "$RESOURCES" && timeout -s KILL 120 "$EXE" ) 2>&1
 }
 
+# Drive one probe of a bad table, holding stdin open until the engine ends or answers.
+# Leaves the output in REFUSED_OUT and the exit code in REFUSED_RC.
+probe_refused() {
+    local dir=$1 fen=${2:-$KQVK_FEN} log=$WORK/refused.log pid
+    rm -f "$WORK/stdin"; mkfifo "$WORK/stdin"
+    ( cd "$RESOURCES" && exec timeout -s KILL 120 "$EXE" ) < "$WORK/stdin" > "$log" 2>&1 &
+    pid=$!
+    exec 3> "$WORK/stdin"
+    printf 'setoption name Threads value 4\nsetoption name SyzygyPath value %s\nposition fen %s\ngo depth 8\n' \
+        "$dir" "$fen" >&3
+    while kill -0 "$pid" 2> /dev/null && ! grep -q '^bestmove' "$log"; do sleep 0.02; done
+    exec 3>&-
+    wait "$pid"; REFUSED_RC=$?
+    REFUSED_OUT=$(cat "$log")
+}
+
 check_refused() {
     local name=$1 dir=$2 fen=${3:-} out rc
-    out=$(probe "$dir" "$fen"); rc=$?
+    probe_refused "$dir" "$fen"; out=$REFUSED_OUT; rc=$REFUSED_RC
 
     local bad=0
-    [ "$rc" = "0" ] || { note "exit $rc -- a refusal exits 0"; bad=1; }
+    [ "$rc" = "1" ] || { note "exit $rc -- a refusal exits 1"; bad=1; }
     if grep -qE 'AddressSanitizer|runtime error:|LeakSanitizer|UndefinedBehaviorSanitizer' <<< "$out"; then
         note "a sanitizer reported:"
         grep -m2 -E 'AddressSanitizer|runtime error:' <<< "$out" | sed 's/^/      /'
@@ -287,7 +309,7 @@ check_refused() {
     fi
     grep -qi 'Corrupt tablebase file' <<< "$out" \
       || { note "no diagnostic -- refused without saying so, or accepted"; bad=1; }
-    grep -q '^bestmove' <<< "$out" || { note "no bestmove -- the engine stopped answering"; bad=1; }
+    ! grep -q '^bestmove' <<< "$out" || { note "a bestmove -- it played on without the table"; bad=1; }
 
     if [ "$bad" = "0" ]; then
         printf '  %-19s refused\n' "$name"; PASS=$((PASS + 1))
@@ -296,7 +318,7 @@ check_refused() {
     fi
 }
 
-echo "malformed: 7 crafted tables, 4 mutated tables, against $(basename "$EXE")"
+echo "malformed: 8 crafted tables, 4 mutated tables, against $(basename "$EXE")"
 for row in "${FIXTURES[@]}"; do
     IFS='|' read -r name gen fen <<< "$row"
     name=${name%% *}
@@ -374,7 +396,7 @@ else
 
     mutate "$WORK/mut/symbol-past-end" KQvK.rtbw \
       144 1 222 248 35 189 268 220 66 15 228 85 229 65 108 212
-    check_absorbed "symbol-past-end" "$WORK/mut/symbol-past-end" \
+    check_refused "symbol-past-end" "$WORK/mut/symbol-past-end" \
       "4k3/8/8/8/8/8/8/3QK3 w - - 0 1"
 
     mutate "$WORK/mut/cyclic-btree" KRvK.rtbw 100 132 53 183 119 76 185 57 183 198

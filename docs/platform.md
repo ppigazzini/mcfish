@@ -292,11 +292,10 @@ against no library and needs only the `-D_POSIX_C_SOURCE=200809L` that
 values and binds `TbMaxCardinality` / `TbProbeFen` / `TbProbeWdlPos` and the three
 `OptionSyzygy*` readers; `engine_options.c` registers the four options and dispatches every set to it.
 
-`registry.c` **deviates from upstream on a corrupt file**: upstream
-(`syzygy/tbprobe.cpp:283`) prints `Corrupt tablebase file` and `exit()`s, while
-mcfish prints the same diagnostic and reports the file unavailable, so one bad
-file does not take a GUI's engine down mid-game. Keep the diagnostic — without it
-a corrupt table is indistinguishable from an absent one.
+`registry.c` stops the engine on a table it cannot use, as upstream does
+(`syzygy/tbprobe.cpp:283`): it prints the file's name and ends the process with exit 1.
+It calls `_Exit` where upstream calls `exit`, because a search thread may be the one
+that opens the table — see [tablebases.md](tablebases.md).
 
 No gap is open here. The `d` command prints upstream's `Tablebases WDL:` /
 `Tablebases DTZ:` lines once a `SyzygyPath` covers the position, and the cursed-win

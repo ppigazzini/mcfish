@@ -1517,7 +1517,8 @@ NEGATIVE_CONTROL_ROWS=(
   "d omits Checkers:%src/engine/board/fen.c%s#Checkers: #CheckersZ: #%golden%run"
   "no knight under-promotion%src/engine/board/movegen.c%/make_move_typed(PROMOTION, from, to, KNIGHT)/d%perft%run"
   "scalar shift off by one%src/engine/eval/nnue/simd.h%s#(Elem) (a.l\[i\] >> s)#(Elem) (a.l[i] >> (s + 1))#%simd-scalar%run"
-  "a refused table says nothing%src/platform/syzygy/registry.c%s#report_unusable(path);#(void) path;#%malformed%run"
+  "a refused table says nothing%src/platform/syzygy/registry.c%s#^        if (buf != nullptr)\$#        if (false)#%malformed%run"
+  "a refused table is played without%src/platform/syzygy/registry.c%s#^    _Exit(EXIT_FAILURE);\$##%malformed%run"
   # The symbol-count bound is upstream's, from both sides: symlen-past-domain sees it
   # removed, and only the symlen-at-domain control sees it one too tight.
   "a table past the alphabet is used%src/platform/syzygy/decode.c%s#symlen_size > TB_SYM_COUNT || ##%malformed%run"
@@ -2909,6 +2910,7 @@ do_fuzz_tb() {
 
   "$CC" "${CFLAGS_COMMON[@]}" -O1 -g -fsanitize=fuzzer,address,undefined \
     -fno-sanitize-recover=undefined \
+    -DMCFISH_TB_KEEP_RUNNING \
     -o build/mcfish-fuzz-tb-file "${ENGINE_SOURCES[@]}" tools/fuzz_tb_file.c \
     -lm -lpthread
 

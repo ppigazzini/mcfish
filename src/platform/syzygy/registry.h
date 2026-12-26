@@ -97,7 +97,8 @@ static inline TbStm tb_stm_at(size_t index) { return (TbStm) index; }
 PairsData *tbtable_get(TBTable *t, bool dtz, TbStm stm, TbFile f);
 
 // Map and parse T's file on first use. Return false — permanently, for this
-// registry generation — when the file is missing, truncated or corrupt.
+// registry generation — when no directory holds it. End the process on a file that is
+// there and cannot be used.
 [[nodiscard]] bool registry_map_wdl(TBTable *t);
 [[nodiscard]] bool registry_map_dtz(TBTable *t);
 

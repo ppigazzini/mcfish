@@ -327,6 +327,23 @@ typedef struct {
     char path[4200];
 } MapCtx;
 
+// End the process on a table it cannot use: a corrupt one, or one the system will not
+// map. The user named the directory it came from, so playing on without it would leave
+// one line on stderr to say the engine is not using what it was given.
+//
+// `_Exit`, where upstream calls `exit` (syzygy/tbprobe.cpp:283). The first probe finds
+// the table, so this may run on a search thread, and `exit` there runs the handlers and
+// flushes the streams the UCI thread and the other workers are still using.
+//
+// The whole-file fuzz lane probes thousands of refused tables in one process, so it
+// builds with MCFISH_TB_KEEP_RUNNING and the callers report the table absent.
+static void table_unusable(const char *what, const char *path) {
+    fprintf(stderr, "info string %s %s\n", what, path);
+#ifndef MCFISH_TB_KEEP_RUNNING
+    _Exit(EXIT_FAILURE);
+#endif
+}
+
 // Map <dir>/<stem><ext> read-only and verify its magic and its length. Return
 // false — leaving the context empty — on any failure, so the caller keeps looking.
 static bool visit_map(const char *dir, size_t dir_len, void *ctx) {
@@ -344,38 +361,24 @@ static bool visit_map(const char *dir, size_t dir_len, void *ctx) {
     }
     snprintf(c->path, sizeof c->path, "%s", full);
     struct stat sb;
-    if (fstat(fd, &sb) != 0 || sb.st_size <= 0) {
-        close(fd);
-        return false;
-    }
-    const size_t size = (size_t) sb.st_size;
+    const size_t size = fstat(fd, &sb) == 0 && sb.st_size > 0 ? (size_t) sb.st_size : 0;
     // Refuse a file whose length is not the shape upstream asserts: the data
     // sections are 64-byte aligned from a 16-byte header.
-    //
-    // DELIBERATE DEVIATION from upstream (syzygy/tbprobe.cpp:267-271), which
-    // prints `Corrupt tablebase file` and `exit(EXIT_FAILURE)`s. Killing the
-    // process for one bad file loses a GUI its engine mid-game, and the rest of
-    // the set is still usable, so this reports the file unavailable and plays on —
-    // the same fail-soft choice mcfish makes for a net that will not load. Keep
-    // the diagnostic: without it a corrupt file is indistinguishable from an
-    // absent one, and the engine silently stops probing with nothing to explain it.
     if (size < 8 || size % 64 != 16) {
-        fprintf(stderr, "info string Corrupt tablebase file %s\n", full);
         close(fd);
+        table_unusable("Corrupt tablebase file", full);
         return false;
     }
     void *addr = mmap(nullptr, size, PROT_READ, MAP_SHARED, fd, 0);
     close(fd);
-    if (addr == MAP_FAILED) {
+    if (addr == MAP_FAILED || !record_mapping(addr, size)) {
+        table_unusable("Could not mmap()", full);
         return false;
     }
-    if (memcmp(addr, c->magic, 4) != 0 || !record_mapping(addr, size)) {
-        // A file NAMED <stem>.rtbw whose first four bytes are not the WDL magic is
-        // not a stray the search should walk past in silence -- the reader was
-        // asked for exactly this name and cannot use what it found.
-        if (memcmp(addr, c->magic, 4) != 0)
-            fprintf(stderr, "info string Corrupt tablebase file %s\n", full);
-        munmap(addr, size);
+    // A file NAMED <stem>.rtbw whose first four bytes are not the WDL magic is not a
+    // stray to walk past: the reader was asked for exactly this name.
+    if (memcmp(addr, c->magic, 4) != 0) {
+        table_unusable("Corrupt tablebase file", full);
         return false;
     }
     c->base = addr;
@@ -384,9 +387,7 @@ static bool visit_map(const char *dir, size_t dir_len, void *ctx) {
 }
 
 // OUT_PATH names the file that was opened, or is left empty when none was found.
-// The caller needs that to tell a table that is absent from one it could not parse:
-// the first is the normal case and says nothing, the second is a file the operator
-// put there and the engine is not using.
+// The caller names that file when the parse refuses it.
 static const uint8_t *map_file(const TBTable *t,
                                const char *ext,
                                const uint8_t magic[4],
@@ -407,13 +408,6 @@ static const uint8_t *map_file(const TBTable *t,
     }
     *out_size = c.size;
     return c.base;
-}
-
-// Report a file the reader mapped and then could not use. Silent for a table that is
-// simply not there: PATH is empty unless something was opened.
-static void report_unusable(const char *path) {
-    if (path[0] != '\0')
-        fprintf(stderr, "info string Corrupt tablebase file %s\n", path);
 }
 
 // ---- set: parse the file's PairsData records --------------------------------
@@ -629,11 +623,8 @@ __attribute__((noinline)) static void map_and_set_wdl(TBTable *t) {
         t->base = buf;
         t->base_size = size;
     } else {
-        // The parse refused it. Every OTHER refusal in this reader already says which
-        // file it was; this one -- the deepest and the only one a crafted table can
-        // reach -- did not, so a table with a bad symbol-length pair or a btree past
-        // the end left the engine quietly not probing with nothing to explain it.
-        report_unusable(path);
+        if (buf != nullptr)
+            table_unusable("Corrupt tablebase file", path);
         t->base = nullptr;  // a mapping made here stays owned by the chunk list
     }
 }
@@ -651,11 +642,8 @@ __attribute__((noinline)) static void map_and_set_dtz(TBTable *t) {
         t->dtz_base = buf;
         t->dtz_base_size = size;
     } else {
-        // The parse refused it. Every OTHER refusal in this reader already says which
-        // file it was; this one -- the deepest and the only one a crafted table can
-        // reach -- did not, so a table with a bad symbol-length pair or a btree past
-        // the end left the engine quietly not probing with nothing to explain it.
-        report_unusable(path);
+        if (buf != nullptr)
+            table_unusable("Corrupt tablebase file", path);
         t->dtz_base = nullptr;
     }
 }
