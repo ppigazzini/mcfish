@@ -3,6 +3,7 @@
 #include "attacks.h"
 #include "bitboard.h"
 #include "movegen.h"
+#include "repetition.h"
 
 // Isolate the least significant set bit. `~b + 1` is the two's-complement negation
 // written so the wrap is on an unsigned type: `-b` on a signed one would be UB at
@@ -204,4 +205,15 @@ bool see_ge(const Position *pos, Move m, int threshold) {
     }
 
     return res != 0;
+}
+
+bool pos_is_draw(const Position *pos, int ply) {
+    if (pos->st->rule50 > 99) {
+        if (pos->st->checkers == 0)
+            return true;
+        ExtMove list[MAX_MOVES];
+        if (generate_legal(pos, list) != list)
+            return true;  // in check, but not mate: the fifty-move rule still draws
+    }
+    return pos_is_repetition(pos, ply);
 }

@@ -255,10 +255,13 @@ Both tables are `Bitboard[64][64]`, filled once at startup.
 
 ## Position and StateInfo
 
-[`position.h`](../src/engine/board/position.h) /
-[`position.c`](../src/engine/board/position.c).
+[`position_types.h`](../src/engine/board/position_types.h) holds the two records and
+the readers that need only their fields; [`position.h`](../src/engine/board/position.h) /
+[`position.c`](../src/engine/board/position.c) hold the make and the unmake. The make
+calls the threat delta, the repetition table and the history keys, so those include
+the records and never the make.
 
-The split is the core design decision on this page:
+The split between the records is the core design decision on this page:
 
 - **`Position`** holds what a move rewrites in place: the `board[64]` mailbox,
   `by_type` (index 0 is the total occupancy, aliased as `ALL_PIECES`), `by_color`,
@@ -642,9 +645,11 @@ captures with it; see [engine-search.md](engine-search.md).
 ## Draw and repetition detection
 
 [`repetition.h`](../src/engine/board/repetition.h) /
-[`repetition.c`](../src/engine/board/repetition.c) own every draw query, and none
-of them recomputes anything: they read `StateInfo::repetition` — which
-`pos_do_move` writes — and walk the `previous` chain.
+[`repetition.c`](../src/engine/board/repetition.c) own the repetition queries, and
+none of them recomputes anything: they read `StateInfo::repetition` — which
+`pos_do_move` writes — and walk the `previous` chain. `pos_is_draw` is in
+[`legality.c`](../src/engine/board/legality.c), because the fifty-move rule needs the
+move generator to tell a mate from a draw.
 
 The chain must therefore be live for `rep_window` plies back — the plies since
 the last capture, pawn move or null move, which is `min(rule50, plies since the

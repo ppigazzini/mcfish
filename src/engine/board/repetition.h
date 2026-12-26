@@ -1,5 +1,5 @@
-// Own the repetition and fifty-move queries, plus the Robin Hood table the
-// upcoming-repetition test hashes into.
+// Own the repetition queries, plus the Robin Hood table the upcoming-repetition test
+// hashes into.
 //
 // The invariant every query rests on is that `pos_do_move` records, on each
 // StateInfo, the ply distance back to the previous occurrence of the same key —
@@ -9,14 +9,14 @@
 // exactly what a root StateInfo with rep_window == 0 guarantees. Every walk here
 // dereferences `previous` unguarded on that basis, as upstream does.
 //
-// Golden: `Stockfish/src/position.cpp:1526` (is_draw / is_repetition /
+// Golden: `Stockfish/src/position.cpp:1526` (is_repetition /
 // has_repeated / upcoming_repetition) and `Stockfish/src/position.cpp`
 // generate_repetition_table (the Robin Hood table).
 
 #ifndef MCFISH_REPETITION_H
 #define MCFISH_REPETITION_H
 
-#include "position.h"
+#include "position_types.h"
 #include "types.h"
 
 // Build the repetition table from the Zobrist keys the position module generated.
@@ -24,11 +24,6 @@
 // copies of the same PRNG is exactly the drift this table cannot survive. Call
 // once, from position_init, after the psq keys are filled.
 void repetition_init(const Key (*zobrist_psq)[SQUARE_NB], Key zobrist_side);
-
-// Report whether POS is drawn by the fifty-move rule or by repetition. PLY bounds
-// the "inside the current search line" window, where a single repetition already
-// scores as a draw.
-bool pos_is_draw(const Position *pos, int ply);
 
 // Report a repetition strictly after the root, or a threefold at or before it.
 bool pos_is_repetition(const Position *pos, int ply);

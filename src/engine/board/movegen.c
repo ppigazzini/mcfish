@@ -1,6 +1,5 @@
 #include "movegen.h"
 
-#include "legality.h"
 
 // Every helper below is always_inline into the four type-literal entry points,
 // mirroring upstream's generate_all<Us, Type> template instantiation: US and

@@ -22,7 +22,7 @@
 #ifndef MCFISH_HISTORY_H
 #define MCFISH_HISTORY_H
 
-#include "../board/position.h"
+#include "../board/position_types.h"
 #include "../board/types.h"
 
 #include <assert.h>

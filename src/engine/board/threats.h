@@ -30,7 +30,8 @@
 
 #include <stddef.h>
 
-#include "position.h"
+#include "attacks.h"
+#include "position_types.h"
 #include "types.h"
 
 // Compute the threat updates in RAY SPACE at avx512icl, as upstream does under

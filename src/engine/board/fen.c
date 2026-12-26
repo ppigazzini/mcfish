@@ -1,6 +1,8 @@
 // Upstream: bitboard.cpp (Bitboards::pretty) for the board rendering.
 #include "fen.h"
 
+#include "position.h"
+
 #include <stdio.h>
 
 // Map a piece code to its FEN letter. Index by the engine's piece encoding, so the

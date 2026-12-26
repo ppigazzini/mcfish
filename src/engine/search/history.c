@@ -1,7 +1,7 @@
 #include "history.h"
 
 #include "../state/arena_source.h"
-#include "../board/position.h"
+#include "../board/position_types.h"
 #include "../board/types.h"
 
 #include <stdint.h>

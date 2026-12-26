@@ -7,7 +7,6 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "movegen.h"
 #include "repetition.h"
 #include "threats.h"
 #include "zobrist.h"

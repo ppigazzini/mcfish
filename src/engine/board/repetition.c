@@ -4,7 +4,6 @@
 
 #include "attacks.h"
 #include "bitboard.h"
-#include "movegen.h"
 
 // Hold every reversible one-piece move key in a Robin Hood table (upstream
 // RepetitionTable): open addressing from key & 8191, each entry recording its probe
@@ -146,17 +145,6 @@ bool pos_upcoming_repetition(const Position *pos, int ply) {
         }
     }
     return false;
-}
-
-bool pos_is_draw(const Position *pos, int ply) {
-    if (pos->st->rule50 > 99) {
-        if (pos->st->checkers == 0)
-            return true;
-        ExtMove list[MAX_MOVES];
-        if (generate_legal(pos, list) != list)
-            return true;  // in check, but not mate: the fifty-move rule still draws
-    }
-    return pos_is_repetition(pos, ply);
 }
 
 bool pos_is_repetition(const Position *pos, int ply) {
