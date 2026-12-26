@@ -90,7 +90,8 @@ __attribute__((always_inline)) static inline Value qsearch_node_impl(
     const TTProbe probe = search_tt_probe(pos_key);
     const bool tt_hit = probe.found;
     ss->tt_hit = tt_hit;
-    assert(tt_hit || (probe.move == MOVE_NONE && probe.value == VALUE_NONE));
+    assert(tt_hit
+           || (probe.move == MOVE_NONE && probe.value == VALUE_NONE && probe.eval == VALUE_NONE));
     const Move tt_move = probe.move;
     const Value tt_value = search_value_from_tt(probe.value, ss->ply, pos->st->rule50);
     const int tt_depth = probe.depth;
@@ -110,20 +111,15 @@ __attribute__((always_inline)) static inline Value qsearch_node_impl(
         best_value = -VALUE_INFINITE;
     } else {
         const int correction_value = search_correction_value(h, pos, ss);
-        if (ss->tt_hit) {
-            unadjusted_static_eval = tt_eval;
-            if (!value_is_valid(unadjusted_static_eval))
-                unadjusted_static_eval = search_evaluate(ctx, pos);
-            ss->static_eval = to_corrected_static_eval(unadjusted_static_eval, correction_value);
-            best_value = ss->static_eval;
-            if (value_is_valid(tt_value) && !value_is_decisive(tt_value)
-                && bound_covers(tt_bound_v, tt_value > best_value))
-                best_value = tt_value;
-        } else {
+        unadjusted_static_eval = tt_eval;  // VALUE_NONE on a miss
+        if (!value_is_valid(unadjusted_static_eval))
             unadjusted_static_eval = search_evaluate(ctx, pos);
-            ss->static_eval = to_corrected_static_eval(unadjusted_static_eval, correction_value);
-            best_value = ss->static_eval;
-        }
+        ss->static_eval = to_corrected_static_eval(unadjusted_static_eval, correction_value);
+        best_value = ss->static_eval;
+        // A miss leaves VALUE_NONE here, which is outside this range.
+        if (tt_value > VALUE_TB_LOSS_IN_MAX_PLY && tt_value < VALUE_TB_WIN_IN_MAX_PLY
+            && bound_covers(tt_bound_v, tt_value > best_value))
+            best_value = tt_value;
 
         // Stand pat.
         if (best_value >= beta) {
