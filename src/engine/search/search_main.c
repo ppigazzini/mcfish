@@ -721,10 +721,8 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
             shared_stats_update(&row[(size_t) prev_pc * SQUARE_NB + (size_t) psq],
                                 prior_pawnhist_scale(scaled_bonus), HIST_LIMIT_PAWN);
         }
-    } else if (prior_capture && prev_sq != (int) SQ_NONE) {
-        // Upstream 04e081978 drops `prior_capture` here, as the branch above has
-        // already taken every quiet prior move. Keep it: the two spellings are the
-        // same function, and the shorter one costs the sse41 bench instructions.
+    } else if (prev_sq != (int) SQ_NONE) {
+        // The branch above took every quiet prior move, so this one is a capture.
         stats_update((ss - 1)->capture_entry, 847, HIST_LIMIT_CAPTURE);
     }
 
