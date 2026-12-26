@@ -147,18 +147,18 @@ void nnue_acc_accumulate_rows_i8(int16_t *target,
 // rows applied in-register, then stored once. Integer add/sub commute under two's-complement
 // wrap, so the final tile value equals
 // source + Σpsq_added − Σpsq_removed + Σthr_added − Σthr_removed regardless of order.
-void nnue_acc_apply_combined_delta(int16_t *target,
-                                   const int16_t *source,
-                                   const uint32_t *psq_removed,
-                                   size_t psq_removed_len,
-                                   const uint32_t *psq_added,
-                                   size_t psq_added_len,
-                                   const uint32_t *thr_removed,
-                                   size_t thr_removed_len,
-                                   const uint32_t *thr_added,
-                                   size_t thr_added_len,
-                                   const int8_t *psq_weights,
-                                   const int8_t *thr_weights) {
+static inline __attribute__((always_inline)) void combined_delta(int16_t *target,
+                                                                 const int16_t *source,
+                                                                 const uint32_t *psq_removed,
+                                                                 size_t psq_removed_len,
+                                                                 const uint32_t *psq_added,
+                                                                 size_t psq_added_len,
+                                                                 const uint32_t *thr_removed,
+                                                                 size_t thr_removed_len,
+                                                                 const uint32_t *thr_added,
+                                                                 size_t thr_added_len,
+                                                                 const int8_t *psq_weights,
+                                                                 const int8_t *thr_weights) {
     // Peel the PSQ lists' first row and make the second conditional, as upstream's
     // apply_psq_features<sign, Incremental> does. Both callers of this function are the
     // incremental step, and psq_changed_indices routes at most four diff sites into the
@@ -192,5 +192,42 @@ void nnue_acc_apply_combined_delta(int16_t *target,
                           load_row(thr_weights + (size_t) thr_added[i] * NNUE_HALF_DIMENSIONS + d));
         }
         row_store((uint16_t *) (target + d), acc);
+    }
+}
+
+void nnue_acc_apply_combined_delta(int16_t *target,
+                                   const int16_t *source,
+                                   const uint32_t *psq_removed,
+                                   size_t psq_removed_len,
+                                   const uint32_t *psq_added,
+                                   size_t psq_added_len,
+                                   const uint32_t *thr_removed,
+                                   size_t thr_removed_len,
+                                   const uint32_t *thr_added,
+                                   size_t thr_added_len,
+                                   const int8_t *psq_weights,
+                                   const int8_t *thr_weights) {
+    // One body for each pair of PSQ counts, upstream's 428d7c76b: 1 and 1 for a quiet move or a
+    // promotion, 2 and 1 for a capture, 1 and 2 for a capture walked backward, 2 and 2 for
+    // castling. A tile of 256 lanes leaves so few tests that the extra bodies cost more than
+    // they save.
+    if (ROW_TILE_WIDTH > 128) {
+        combined_delta(target, source, psq_removed, psq_removed_len, psq_added, psq_added_len,
+                       thr_removed, thr_removed_len, thr_added, thr_added_len, psq_weights,
+                       thr_weights);
+    } else if (psq_removed_len == 1) {
+        if (psq_added_len == 1) {
+            combined_delta(target, source, psq_removed, 1, psq_added, 1, thr_removed,
+                           thr_removed_len, thr_added, thr_added_len, psq_weights, thr_weights);
+        } else {
+            combined_delta(target, source, psq_removed, 1, psq_added, 2, thr_removed,
+                           thr_removed_len, thr_added, thr_added_len, psq_weights, thr_weights);
+        }
+    } else if (psq_added_len == 1) {
+        combined_delta(target, source, psq_removed, 2, psq_added, 1, thr_removed, thr_removed_len,
+                       thr_added, thr_added_len, psq_weights, thr_weights);
+    } else {
+        combined_delta(target, source, psq_removed, 2, psq_added, 2, thr_removed, thr_removed_len,
+                       thr_added, thr_added_len, psq_weights, thr_weights);
     }
 }
