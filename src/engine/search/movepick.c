@@ -408,6 +408,9 @@ typedef int SortVec __attribute__((vector_size(16)));
     #endif
 enum { SORT_LANES = (int) (sizeof(SortVec) / sizeof(int)) };
 
+// Bound the scores, so that no key overflows, and pad the unused lanes below every key.
+enum { MOVE_SORTER_PADDING = -(1 << 25) };
+
 typedef struct {
     int values[MOVE_SORTER_MAX];
     ExtMove moves[MOVE_SORTER_MAX];
@@ -415,27 +418,30 @@ typedef struct {
 
 static inline void move_sorter_clear(MoveSorter *s) {
     for (int i = 0; i < MOVE_SORTER_MAX; ++i)
-        s->values[i] = INT32_MIN;
+        s->values[i] = MOVE_SORTER_PADDING;
 }
 
 [[gnu::always_inline]] static inline void
 move_sorter_write_ranked(const MoveSorter *s, ExtMove *dst, int n, const int chunks) {
-    SortVec vals[MOVE_SORTER_MAX / SORT_LANES];
-    SortVec index[MOVE_SORTER_MAX / SORT_LANES];
+    // The key is value * 32 - index. No two are equal and a tie keeps its order, so one
+    // compare a lane ranks a move.
+    SortVec keys[MOVE_SORTER_MAX / SORT_LANES];
 
     for (int k = 0; k < chunks; ++k) {
-        memcpy(&vals[k], s->values + k * SORT_LANES, sizeof(SortVec));
+        SortVec index;
         for (int l = 0; l < SORT_LANES; ++l)
-            index[k][l] = k * SORT_LANES + l;
+            index[l] = k * SORT_LANES + l;
+        memcpy(&keys[k], s->values + k * SORT_LANES, sizeof(SortVec));
+        keys[k] = keys[k] * MOVE_SORTER_MAX - index;
     }
 
     for (int i = 0; i < n; ++i) {
-        const int v = s->values[i];
+        const int key = s->values[i] * MOVE_SORTER_MAX - i;
         SortVec above = { 0 };
 
-        assert(v > INT32_MIN);
+        assert(s->values[i] > MOVE_SORTER_PADDING && s->values[i] < -MOVE_SORTER_PADDING);
         for (int k = 0; k < chunks; ++k)
-            above -= (SortVec) (vals[k] > v + (SortVec) (index[k] < i));
+            above -= (SortVec) (keys[k] > key);
 
         int rank = 0;
         for (int l = 0; l < SORT_LANES; ++l)
@@ -450,7 +456,7 @@ static void move_sorter_write(MoveSorter *s, ExtMove *dst, size_t count) {
 
     // The filter wrote one rejected value past the kept ones.
     if (count < MOVE_SORTER_MAX)
-        s->values[count] = INT32_MIN;
+        s->values[count] = MOVE_SORTER_PADDING;
 
     if (count <= 8)
         move_sorter_write_ranked(s, dst, (int) count, 8 / SORT_LANES);
