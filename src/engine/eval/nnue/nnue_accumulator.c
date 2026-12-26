@@ -555,24 +555,20 @@ static void threat_changed_indices(uint8_t perspective,
 
     // One walk over the dirty threats: orient the whole record with ONE xor against the
     // per-walk mask (nnue_full_orient_mask broadcasts the orientation and swap onto the
-    // record's own lanes and folds the walk direction into bit 31), compute the feature
-    // index from the already-oriented fields, preload its scattered weight row before the
+    // record's own lanes and folds the walk direction into bit 31), index the feature
+    // straight from the oriented word, preload its scattered weight row before the
     // apply reads it (read hint, low locality), and route by the xored record's sign
     // alone -- upstream append_changed_indices' `insert = add ? added : removed`. An
     // excluded pair indexes past NNUE_FULL_DIMENSIONS, which is the exclusion mechanism
     // (see nnue_feature.h). Keep the index math scalar: under LTO clang auto-vectorizes
-    // this loop into vpgatherqd table lookups (IndexLut1/Offsets/IndexLut2), which cost
+    // this loop into vpgatherqd table lookups, which cost
     // far more on Zen4 than the scalar loads upstream emits; the trip count is tiny so
     // the vector form has nothing to recover.
     const uint32_t walk_mask = nnue_full_orient_mask(perspective, king_square, forward);
 #pragma clang loop vectorize(disable) interleave(disable)
     for (size_t list_index = 0; list_index < thr_list_len; list_index++) {
         const uint32_t rec = thr_list[list_index].data ^ walk_mask;
-        const uint8_t attacker_o = (uint8_t) ((rec >> NNUE_DIRTY_THREAT_PC_SHIFT) & 0xf);
-        const uint8_t attacked_o = (uint8_t) ((rec >> NNUE_DIRTY_THREATENED_PC_SHIFT) & 0xf);
-        const uint8_t to_o = (uint8_t) ((rec >> NNUE_DIRTY_THREATENED_SQ_SHIFT) & 0xff);
-        const uint8_t from_o = (uint8_t) ((rec >> NNUE_DIRTY_THREAT_PC_SQ_SHIFT) & 0xff);
-        const uint32_t index = nnue_full_make_index_oriented(attacker_o, from_o, to_o, attacked_o);
+        const uint32_t index = nnue_full_make_index(rec);
         __builtin_prefetch(thr_weights + (size_t) index * NNUE_HALF_DIMENSIONS, 0, 1);
         if (index >= NNUE_FULL_DIMENSIONS) {
             continue;
@@ -637,18 +633,8 @@ static void threat_changed_indices_both(uint8_t white_ksq,
         // add/remove decision and it is the same for both perspectives.
         const bool add = (int32_t) data < 0;
 
-        const uint32_t white_rec = data ^ white_mask;
-        const uint32_t white_index = nnue_full_make_index_oriented(
-          (uint8_t) ((white_rec >> NNUE_DIRTY_THREAT_PC_SHIFT) & 0xf),
-          (uint8_t) ((white_rec >> NNUE_DIRTY_THREAT_PC_SQ_SHIFT) & 0xff),
-          (uint8_t) ((white_rec >> NNUE_DIRTY_THREATENED_SQ_SHIFT) & 0xff),
-          (uint8_t) ((white_rec >> NNUE_DIRTY_THREATENED_PC_SHIFT) & 0xf));
-        const uint32_t black_rec = data ^ black_mask;
-        const uint32_t black_index = nnue_full_make_index_oriented(
-          (uint8_t) ((black_rec >> NNUE_DIRTY_THREAT_PC_SHIFT) & 0xf),
-          (uint8_t) ((black_rec >> NNUE_DIRTY_THREAT_PC_SQ_SHIFT) & 0xff),
-          (uint8_t) ((black_rec >> NNUE_DIRTY_THREATENED_SQ_SHIFT) & 0xff),
-          (uint8_t) ((black_rec >> NNUE_DIRTY_THREATENED_PC_SHIFT) & 0xf));
+        const uint32_t white_index = nnue_full_make_index(data ^ white_mask);
+        const uint32_t black_index = nnue_full_make_index(data ^ black_mask);
 
         __builtin_prefetch(thr_weights + (size_t) white_index * NNUE_HALF_DIMENSIONS, 0, 1);
         __builtin_prefetch(thr_weights + (size_t) black_index * NNUE_HALF_DIMENSIONS, 0, 1);

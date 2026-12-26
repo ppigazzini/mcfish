@@ -88,22 +88,30 @@ static uint32_t Offsets[16][64];
 static uint32_t IndexLut1[16][16][2];
 static uint8_t IndexLut2[16][64][64];
 
-// Colocate everything one threat index reads behind a single per-attacker base: the
-// attacker's IndexLut1 row plus a merged u16 plane comb[from][to] = Offsets[from] +
-// IndexLut2[from][to]. nnue_full_make_index then costs one block base and two loads
-// instead of three loads behind three separately-based tables; the sums are unchanged,
-// so every index is too. The three generator tables above stay as init-time scratch.
-// The block is a whole number of cache lines, so the alignas keeps every attacker's
-// lut1 row and comb plane line-aligned.
-typedef struct ThreatIndexBlock {
-    uint32_t lut1[16][2];
-    uint16_t comb[64][64];
-} ThreatIndexBlock;
+// Lay the attack table out the way a dirty-threat word is packed, so the word's low 15
+// bits are its position: comb[(type * 64 + from) * 64 + to] = Offsets[from] +
+// IndexLut2[from][to]. One row serves both colours. They differ for a pawn alone, and a
+// pawn that attacks upwards is white. The sums stay below 1 << 15 and the free top bit
+// holds `from < to`, the second subscript of lut1, whose first is the word's piece pair,
+// attacked * 16 + attacker. The three generator tables above stay as init-time scratch.
+typedef struct ThreatIndexTables {
+    uint32_t lut1[PIECE_NB * PIECE_NB][2];
+    uint16_t comb[PIECE_TYPE_NB * SQUARE_NB * SQUARE_NB];
+} ThreatIndexTables;
 
-static_assert(sizeof(ThreatIndexBlock) % 64 == 0,
-              "the block stride must carry the arena alignment forward");
+enum : uint32_t { THREAT_COMB_LESS_SHIFT = 15, THREAT_COMB_MASK = (1U << 15) - 1 };
 
-static alignas(64) ThreatIndexBlock ThreatIndexBlocks[16];
+static_assert((int) NNUE_DIRTY_THREATENED_SQ_SHIFT == (int) DIRTY_THREAT_THREATENED_SQ_OFFSET
+                && (int) NNUE_DIRTY_THREAT_PC_SQ_SHIFT == (int) DIRTY_THREAT_PC_SQ_OFFSET
+                && (int) NNUE_DIRTY_THREAT_PC_SHIFT == (int) DIRTY_THREAT_PC_OFFSET
+                && (int) NNUE_DIRTY_THREATENED_PC_SHIFT == (int) DIRTY_THREAT_THREATENED_PC_OFFSET
+                && (int) NNUE_DIRTY_THREAT_ADD_SHIFT == (int) DIRTY_THREAT_ADD_OFFSET,
+              "the board zone packs the word this file indexes with");
+static_assert(NNUE_DIRTY_THREATENED_SQ_SHIFT == 0 && NNUE_DIRTY_THREAT_PC_SQ_SHIFT == 6
+                && NNUE_DIRTY_THREAT_PC_SHIFT == 12 && NNUE_DIRTY_THREATENED_PC_SHIFT == 16,
+              "the word's low bits are the subscripts of comb and lut1");
+
+static alignas(64) ThreatIndexTables ThreatTables;
 
 // Fold PieceSquareIndex, KingBuckets and the king-side orientation into one u16 per
 // (perspective, king square, piece), so a K32H3 index is one load and one xor. Every
@@ -190,23 +198,28 @@ static void init_index_lut2(void) {
     __builtin_memcpy(IndexLut2[B_KING], king, sizeof king);
 }
 
-// Merge the three generator tables into the per-attacker blocks. Every merged sum must
-// fit u16 (the largest is the queen's last Offsets entry plus an IndexLut2 byte, far
-// below 65536); trap at init if a table change ever breaks that, since NDEBUG builds
-// strip assert and a silent truncation here would corrupt every threat index.
-static void init_threat_blocks(void) {
-    for (unsigned attacker = 0; attacker < 16; attacker++) {
-        for (unsigned attacked = 0; attacked < 16; attacked++) {
-            ThreatIndexBlocks[attacker].lut1[attacked][0] = IndexLut1[attacker][attacked][0];
-            ThreatIndexBlocks[attacker].lut1[attacked][1] = IndexLut1[attacker][attacked][1];
+// Merge the three generator tables. Trap at init if a table change ever pushes a sum into
+// the bit `from < to` takes (the largest is the queen's last Offsets entry plus an
+// IndexLut2 byte), since NDEBUG builds strip assert and a silent truncation here would
+// corrupt every threat index.
+static void init_threat_tables(void) {
+    for (unsigned attacker = 0; attacker < PIECE_NB; attacker++) {
+        for (unsigned attacked = 0; attacked < PIECE_NB; attacked++) {
+            uint32_t *offset = ThreatTables.lut1[attacked * PIECE_NB + attacker];
+            offset[0] = IndexLut1[attacker][attacked][0];
+            offset[1] = IndexLut1[attacker][attacked][1];
         }
-        for (unsigned from = 0; from < 64; from++) {
-            for (unsigned to = 0; to < 64; to++) {
+    }
+    for (unsigned type = 0; type < PIECE_TYPE_NB; type++) {
+        for (unsigned from = 0; from < SQUARE_NB; from++) {
+            for (unsigned to = 0; to < SQUARE_NB; to++) {
+                const unsigned attacker = from < to ? type : type + 8;
                 const uint32_t sum = Offsets[attacker][from] + IndexLut2[attacker][from][to];
-                if (sum > UINT16_MAX) {
+                if (sum > THREAT_COMB_MASK) {
                     __builtin_trap();
                 }
-                ThreatIndexBlocks[attacker].comb[from][to] = (uint16_t) sum;
+                ThreatTables.comb[(type * SQUARE_NB + from) * SQUARE_NB + to] =
+                  (uint16_t) ((from < to ? 1U << THREAT_COMB_LESS_SHIFT : 0U) | sum);
             }
         }
     }
@@ -239,7 +252,7 @@ void nnue_feature_init(void) {
     init_threat_offsets();
     init_index_luts();
     init_index_lut2();
-    init_threat_blocks();
+    init_threat_tables();
     init_psq_index_offsets();
     init_pawn_pair_bb();
 }
@@ -253,13 +266,10 @@ nnue_k32h3_make_index(uint8_t perspective, uint8_t square, uint8_t piece, uint8_
 
 // --- full_threats -----------------------------------------------------------------
 
-uint32_t nnue_full_make_index_oriented(uint8_t attacker_oriented,
-                                       uint8_t from_oriented,
-                                       uint8_t to_oriented,
-                                       uint8_t attacked_oriented) {
-    const unsigned less = from_oriented < to_oriented ? 1u : 0u;
-    const ThreatIndexBlock *block = &ThreatIndexBlocks[attacker_oriented];
-    return block->lut1[attacked_oriented][less] + block->comb[from_oriented][to_oriented];
+uint32_t nnue_full_make_index(uint32_t oriented) {
+    const uint32_t entry = ThreatTables.comb[oriented & 0x7fff];
+    const uint32_t *offset = ThreatTables.lut1[(uint8_t) (oriented >> NNUE_DIRTY_THREAT_PC_SHIFT)];
+    return offset[entry >> THREAT_COMB_LESS_SHIFT] + (entry & THREAT_COMB_MASK);
 }
 
 // Broadcast one walk's orientation onto a dirty-threat record's own byte lanes: xor the
@@ -277,34 +287,17 @@ uint32_t nnue_full_orient_mask(uint8_t perspective, uint8_t king_square, bool fo
          | (forward ? 0u : 1u << NNUE_DIRTY_THREAT_ADD_SHIFT);
 }
 
-uint32_t nnue_full_make_index(uint8_t perspective,
-                              uint8_t attacker,
-                              uint8_t from_sq,
-                              uint8_t to_sq,
-                              uint8_t attacked,
-                              uint8_t king_square) {
-    const int32_t orientation = (int32_t) OrientTbl[king_square] ^ (int32_t) (56 * perspective);
-    const uint8_t orient = (uint8_t) orientation;
-    const uint8_t from_oriented = (uint8_t) (from_sq ^ orient);
-    const uint8_t to_oriented = (uint8_t) (to_sq ^ orient);
-    const uint8_t swap = (uint8_t) (8 * perspective);
-    const uint8_t attacker_oriented = (uint8_t) (attacker ^ swap);
-    const uint8_t attacked_oriented = (uint8_t) (attacked ^ swap);
-    return nnue_full_make_index_oriented(attacker_oriented, from_oriented, to_oriented,
-                                         attacked_oriented);
-}
-
 // Append only when the pair is inside the feature space: an excluded pair indexes past
 // NNUE_FULL_DIMENSIONS, which is the exclusion mechanism (see the header).
 static void append_full_active_index(NnueFullAppendResult *result,
-                                     uint8_t perspective,
+                                     uint32_t orient_mask,
                                      uint8_t attacker,
                                      unsigned from_sq,
                                      unsigned to_sq,
-                                     uint8_t attacked,
-                                     uint8_t king_square) {
-    const uint32_t index = nnue_full_make_index(perspective, attacker, (uint8_t) from_sq,
-                                                (uint8_t) to_sq, attacked, king_square);
+                                     uint8_t attacked) {
+    const uint32_t record = dirty_threat_make(false, (Piece) attacker, (Piece) attacked,
+                                              (Square) from_sq, (Square) to_sq);
+    const uint32_t index = nnue_full_make_index(record ^ orient_mask);
     if (index < NNUE_FULL_DIMENSIONS) {
         result->indices[result->len] = index;
         result->len += 1;
@@ -312,9 +305,8 @@ static void append_full_active_index(NnueFullAppendResult *result,
 }
 
 static void process_pawn_attacks(NnueFullAppendResult *result,
-                                 uint8_t perspective,
+                                 uint32_t orient_mask,
                                  uint8_t attacker,
-                                 uint8_t king_square,
                                  const uint8_t *pieces,
                                  uint64_t attacks,
                                  int8_t attack_dir) {
@@ -322,7 +314,7 @@ static void process_pawn_attacks(NnueFullAppendResult *result,
     while (pending != 0) {
         const unsigned to = nnue_bb_pop_lsb(&pending);
         const unsigned from = (unsigned) ((int32_t) to - (int32_t) attack_dir);
-        append_full_active_index(result, perspective, attacker, from, to, pieces[to], king_square);
+        append_full_active_index(result, orient_mask, attacker, from, to, pieces[to]);
     }
 }
 
@@ -332,23 +324,22 @@ static void append_active_pawn_threats(NnueFullAppendResult *result,
                                        const uint8_t *pieces,
                                        uint64_t pawn_targets,
                                        uint64_t color_pawns,
-                                       uint8_t perspective,
-                                       uint8_t color,
-                                       uint8_t king_square) {
+                                       uint32_t orient_mask,
+                                       uint8_t color) {
     const uint8_t attacker = nnue_bb_make_piece(color, NNUE_BB_PAWN);
 
     if (color == NNUE_BB_WHITE) {
-        process_pawn_attacks(result, perspective, attacker, king_square, pieces,
+        process_pawn_attacks(result, orient_mask, attacker, pieces,
                              nnue_bb_shift(NNUE_BB_NORTH_EAST, color_pawns) & pawn_targets,
                              NNUE_BB_NORTH_EAST);
-        process_pawn_attacks(result, perspective, attacker, king_square, pieces,
+        process_pawn_attacks(result, orient_mask, attacker, pieces,
                              nnue_bb_shift(NNUE_BB_NORTH_WEST, color_pawns) & pawn_targets,
                              NNUE_BB_NORTH_WEST);
     } else {
-        process_pawn_attacks(result, perspective, attacker, king_square, pieces,
+        process_pawn_attacks(result, orient_mask, attacker, pieces,
                              nnue_bb_shift(NNUE_BB_SOUTH_WEST, color_pawns) & pawn_targets,
                              NNUE_BB_SOUTH_WEST);
-        process_pawn_attacks(result, perspective, attacker, king_square, pieces,
+        process_pawn_attacks(result, orient_mask, attacker, pieces,
                              nnue_bb_shift(NNUE_BB_SOUTH_EAST, color_pawns) & pawn_targets,
                              NNUE_BB_SOUTH_EAST);
     }
@@ -380,12 +371,13 @@ void nnue_full_append_active(uint8_t perspective,
       pawns | by_type[NNUE_BB_KNIGHT] | by_type[NNUE_BB_BISHOP] | by_type[NNUE_BB_ROOK];
     const uint64_t queen_targets = minor_slider_targets | by_type[NNUE_BB_QUEEN];
 
+    const uint32_t orient_mask = nnue_full_orient_mask(perspective, king_square, true);
+
     out->len = 0;
     for (uint8_t color_index = 0; color_index < 2; color_index++) {
         const uint8_t color = (uint8_t) (perspective ^ color_index);
         const uint64_t color_pawns = by_color[color] & by_type[NNUE_BB_PAWN];
-        append_active_pawn_threats(out, board, pawn_targets, color_pawns, perspective, color,
-                                   king_square);
+        append_active_pawn_threats(out, board, pawn_targets, color_pawns, orient_mask, color);
 
         for (uint8_t piece_type = NNUE_BB_KNIGHT; piece_type < NNUE_BB_KING; piece_type++) {
             const uint8_t attacker = nnue_bb_make_piece(color, piece_type);
@@ -404,8 +396,7 @@ void nnue_full_append_active(uint8_t perspective,
                   attacks_bb((PieceType) piece_type, (Square) from, occupied) & targets;
                 while (attacks != 0) {
                     const unsigned to = nnue_bb_pop_lsb(&attacks);
-                    append_full_active_index(out, perspective, attacker, from, to, board[to],
-                                             king_square);
+                    append_full_active_index(out, orient_mask, attacker, from, to, board[to]);
                 }
             }
         }

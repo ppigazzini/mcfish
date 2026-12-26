@@ -81,19 +81,21 @@ static_assert(offsetof(NnueDirtyPiece, pc) == 0, "pc leads the record, as in Dir
 //
 // The bit layout, written by the board zone's make/unmake and decoded here:
 //   bit 31        put_piece — the delta ADDS the threat when set, removes it when clear
-//   bits 23..20   the attacking piece
 //   bits 19..16   the attacked piece
-//   bits 15..8    the attacked square
-//   bits 7..0     the attacking square
+//   bits 15..12   the attacking piece
+//   bits 11..6    the attacking square
+//   bits 5..0     the attacked square
+// The low 15 bits are the pair's position in the indexer's attack table: see
+// nnue_full_make_index.
 typedef struct NnueDirtyThreatRaw {
     uint32_t data;
 } NnueDirtyThreatRaw;
 
 enum {
-    NNUE_DIRTY_THREAT_PC_SQ_SHIFT = 0,
-    NNUE_DIRTY_THREATENED_SQ_SHIFT = 8,
+    NNUE_DIRTY_THREATENED_SQ_SHIFT = 0,
+    NNUE_DIRTY_THREAT_PC_SQ_SHIFT = 6,
+    NNUE_DIRTY_THREAT_PC_SHIFT = 12,
     NNUE_DIRTY_THREATENED_PC_SHIFT = 16,
-    NNUE_DIRTY_THREAT_PC_SHIFT = 20,
     NNUE_DIRTY_THREAT_ADD_SHIFT = 31,
 };
 
@@ -140,21 +142,10 @@ static inline bool nnue_k32h3_requires_refresh(NnueDirtyPiece diff,
 
 // --- full_threats -----------------------------------------------------------------
 
-// Return the threat feature index, or a value >= NNUE_FULL_DIMENSIONS when the
-// (attacker, attacked) pair is excluded from the feature set.
-uint32_t nnue_full_make_index(uint8_t perspective,
-                              uint8_t attacker,
-                              uint8_t from_sq,
-                              uint8_t to_sq,
-                              uint8_t attacked,
-                              uint8_t king_square);
-
-// Return the same index from fields already oriented — the caller has xored the square
-// orientation and perspective swap in, e.g. via nnue_full_orient_mask below.
-uint32_t nnue_full_make_index_oriented(uint8_t attacker_oriented,
-                                       uint8_t from_oriented,
-                                       uint8_t to_oriented,
-                                       uint8_t attacked_oriented);
+// Return the threat feature index of a dirty-threat word already xored with
+// nnue_full_orient_mask, or a value >= NNUE_FULL_DIMENSIONS when its (attacker,
+// attacked) pair is excluded from the feature set. Bit 31 is not read.
+uint32_t nnue_full_make_index(uint32_t oriented);
 
 // Build the per-walk record mask: one xor of a NnueDirtyThreatRaw against it orients
 // every field in place, and leaves the record's sign meaning "added" regardless of the

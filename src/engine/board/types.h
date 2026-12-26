@@ -270,14 +270,15 @@ typedef struct DirtyPiece {
 
 enum { DIRTY_THREAT_MAX = 96 };
 
-// Pack a DirtyThreat into 32 bits, matching upstream's field offsets exactly — the
-// feature indexer decodes this word, so the layout is a contract, not a choice
-// (Stockfish/src/types.h:310-313).
+// Pack a DirtyThreat into 32 bits. The layout is a contract with the feature indexer:
+// the low 15 bits, type(pc) * 4096 + pc_sq * 64 + threatened_sq, are the pair's position
+// in its attack table, and bits 12..19 the row of its pair table. Upstream packs the
+// same five fields in another order (Stockfish/src/types.h:310-313).
 enum {
-    DIRTY_THREAT_PC_SQ_OFFSET = 0,
-    DIRTY_THREAT_THREATENED_SQ_OFFSET = 8,
+    DIRTY_THREAT_THREATENED_SQ_OFFSET = 0,
+    DIRTY_THREAT_PC_SQ_OFFSET = 6,
+    DIRTY_THREAT_PC_OFFSET = 12,
     DIRTY_THREAT_THREATENED_PC_OFFSET = 16,
-    DIRTY_THREAT_PC_OFFSET = 20,
     DIRTY_THREAT_ADD_OFFSET = 31,
 };
 
@@ -325,10 +326,10 @@ static inline Piece dirty_threat_threatened_pc(uint32_t d) {
     return (Piece) ((d >> DIRTY_THREAT_THREATENED_PC_OFFSET) & 0xF);
 }
 static inline Square dirty_threat_threatened_sq(uint32_t d) {
-    return (Square) ((d >> DIRTY_THREAT_THREATENED_SQ_OFFSET) & 0xFF);
+    return (Square) ((d >> DIRTY_THREAT_THREATENED_SQ_OFFSET) & 0x3F);
 }
 static inline Square dirty_threat_pc_sq(uint32_t d) {
-    return (Square) ((d >> DIRTY_THREAT_PC_SQ_OFFSET) & 0xFF);
+    return (Square) ((d >> DIRTY_THREAT_PC_SQ_OFFSET) & 0x3F);
 }
 static inline bool dirty_threat_add(uint32_t d) { return (d >> DIRTY_THREAT_ADD_OFFSET) != 0; }
 

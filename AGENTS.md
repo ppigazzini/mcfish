@@ -199,7 +199,7 @@ The consequences an agent gets wrong before reading
   (`piece_count_of` already returns `size_t`), the ASCII option fold, and the
   worker-root install. Two claim LATENCY or PREDICTION and cost instructions to
   buy it, which no instrument here can price. The threat-index fold is half
-  present and stronger — `ThreatIndexBlock` already merges the offsets into a u16
+  present and stronger — `ThreatIndexTables` already merges the offsets into a u16
   plane AND colocates `lut1`. Its row dedup was left as a hypothesis about cache
   footprint, and upstream shipped it as `b877fbde5`: measured at the 2026-10-17
   sync, it costs instructions in both layouts tried and callgrind's D1mr does not
