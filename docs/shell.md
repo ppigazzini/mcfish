@@ -46,6 +46,8 @@ stream, which is the entanglement the split exists to remove.
 - [`uci_output.c`](../src/shell/uci_output.c) — **the stdio funnel and the debug-log
   tee** ([`uci_output.h`](../src/shell/uci_output.h)). The only module in the tree
   that writes to a stream.
+- [`version.c`](../src/shell/version.c) — the name, the version, and the `compiler`
+  block that the command of that name and `speedtest` both print.
 
 **The session, behind the [`engine.h`](../src/shell/engine.h) facade:**
 
@@ -66,6 +68,9 @@ stream, which is the entanglement the split exists to remove.
 - [`speedtest.c`](../src/shell/speedtest.c) and its data
   [`speedtest_positions.c`](../src/shell/speedtest_positions.c) — the throughput
   replay: five games, the movetime fit, and the three clamped arguments.
+- [`command_runner.h`](../src/shell/command_runner.h) — the two calls a bench makes into
+  the dispatch. `uci.c` starts both benches and hands them these, so neither includes
+  the loop that starts it.
 - [`syzygy_option.c`](../src/shell/syzygy_option.c) — the Syzygy option delegate.
 
 `engine.h` is a facade: `uci.c` drives one seam (`engine_*`), and `engine.c` forwards
@@ -343,7 +348,7 @@ upstream. `./build.sh golden-audit` is what settled it.
 `go_line` takes an `announce` flag for that first call, and **bench passes false**.
 Upstream's bench does not go through its command loop at all — it parses the limits
 itself and calls `perft`/`engine.go` directly — so a bench position emits neither
-line. `uci_bench_go` is the entry point that reproduces that split.
+line. `CommandRunner.go` is the entry point that reproduces that split.
 
 Limits parsed — **upstream's whole grammar, with nothing left out**: `searchmoves`,
 `wtime`, `btime`, `winc`, `binc`, `movestogo`, `depth`, `nodes`, `movetime`, `mate`,
@@ -570,7 +575,7 @@ upstream afterwards.
 
 `BenchDefaults` and `BenchDefaultsCount` are exported from `bench_positions.h` so other
 harnesses can walk the same script. `benchmark.c` drives the run **through the engine's
-own UCI surface** (`uci_execute`), handing every script line to the same dispatcher a
+own UCI surface** (`CommandRunner.execute`), handing every script line to the same dispatcher a
 GUI's input reaches, so the signature measures the shipped command path rather than a
 private one that could drift from it.
 
@@ -591,7 +596,7 @@ output no golden can pin.
 | `fixture-coverage` | the input domain is written down: each property the engine branches on has a fixture that still presents it | this page |
 | `speedtest-check` | the `speedtest` command, whose every number is a property of the machine | this page |
 | `async-check` | the interrupted-search path, which no byte-golden can hold | this page |
-| `signature` | that the command loop still drives the same search — `benchmark.c` goes through `uci_execute`, so the anchor measures the shipped dispatcher | [engine-search.md](engine-search.md) |
+| `signature` | that the command loop still drives the same search — `benchmark.c` goes through `CommandRunner.execute`, so the anchor measures the shipped dispatcher | [engine-search.md](engine-search.md) |
 | `tb` | the `d` command's tablebase lines, and the four Syzygy options | [tablebases.md](tablebases.md) |
 
 ### The golden-diff harness

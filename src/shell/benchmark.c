@@ -7,7 +7,7 @@
 #include "../engine/search/search.h"
 #include "../platform/clock.h"
 #include "bench_positions.h"
-#include "uci.h"
+#include "engine.h"
 
 #include <inttypes.h>
 #include <stdio.h>
@@ -91,7 +91,7 @@ static const char *next_field(const char **cursor, char *dst, size_t cap, const 
     return dst;
 }
 
-uint64_t benchmark_run(const char *args) {
+uint64_t benchmark_run(const char *args, const CommandRunner *run) {
     // Do NOT open with the resident net's identity here. This used to print
     // `eval_nnue_status()` on stderr, so a reader watching that stream for `Total time`
     // / `Nodes searched` could see which evaluation produced them -- the signature
@@ -126,7 +126,7 @@ uint64_t benchmark_run(const char *args) {
     const bool use_current = strcmp(fen_file, "current") == 0;
     const bool use_default = strcmp(fen_file, "default") == 0;
     if (use_current)
-        uci_current_fen(current_fen, sizeof current_fen);
+        engine_current_fen(current_fen, sizeof current_fen);
 
     static char file_fens[BENCH_FILE_MAX][128];
     int file_count = 0;
@@ -156,10 +156,10 @@ uint64_t benchmark_run(const char *args) {
     // on the table the whole run then shares.
     char setopt[64];
     snprintf(setopt, sizeof setopt, "setoption name Threads value %s", threads);
-    uci_execute(setopt);
+    run->execute(setopt);
     snprintf(setopt, sizeof setopt, "setoption name Hash value %s", tt_size);
-    uci_execute(setopt);
-    uci_execute("ucinewgame");
+    run->execute(setopt);
+    run->execute("ucinewgame");
 
     const uint64_t start = now_ms();
 
@@ -172,16 +172,16 @@ uint64_t benchmark_run(const char *args) {
         // applies this filter to a FEN file exactly as to the default list
         // (benchmark.cpp:435), so a file may carry the Chess960 toggles too.
         if (!use_current && is_setoption(entry)) {
-            uci_execute(entry);
+            run->execute(entry);
             continue;
         }
 
         char line[BENCH_LINE_MAX];
         snprintf(line, sizeof line, "position fen %s", entry);
-        uci_execute(line);
+        run->execute(line);
 
         char fen[128];
-        uci_current_fen(fen, sizeof fen);
+        engine_current_fen(fen, sizeof fen);
         fprintf(stderr, "\nPosition: %d/%d (%s)\n", position_index++, total_positions, fen);
 
         // Take the count the search published rather than a return value: that is
@@ -191,9 +191,9 @@ uint64_t benchmark_run(const char *args) {
         search_reset_last_nodes_searched();
         // Bypass the command loop's `go` announcement, as upstream's bench does.
         if (strncmp(go, "go", 2) == 0)
-            uci_bench_go(go);
+            run->go(go);
         else
-            uci_execute(go);
+            run->execute(go);
         // `go` now dispatches the search and returns; wait for it before reading the
         // count it publishes, or bench would sum a search that has not run yet.
         search_wait();

@@ -12,22 +12,19 @@
 #include "../platform/clock.h"
 #include "../platform/tablebase.h"
 #include "benchmark.h"
+#include "command_runner.h"
 #include "engine.h"
 #include "speedtest.h"
 #include "uci_output.h"
 #include "ucioption.h"
+#include "version.h"
 
 #include <ctype.h>
-#include <stdarg.h>
 #include <errno.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-#define ENGINE_NAME "mcfish"
-#define ENGINE_VERSION "dev"
-#define ENGINE_AUTHORS "the Stockfish developers (see AUTHORS file)"
 
 // ---------------------------------------------------------------------------
 // Commands
@@ -421,116 +418,9 @@ static void cmd_flip(void) {
         terminate_on_critical_error(CurrentCmd, reason);
 }
 
-// Answer `compiler` in upstream's SHAPE: a leading blank line, four fields aligned
-// on a 27-column label, and a trailing blank line (misc.cpp compiler_info).
-//
-// The CONTENT has to differ -- clang built this, not g++, and the ISA set is this
-// tree's own -- but the LAYOUT is upstream's, because a bug report pastes this block
-// verbatim and a reader should not have to learn a second layout to read it.
-// mcfish answered with one sentence, "Compiled by clang 22.1.8, C202311", which
-// carried neither the architecture nor the settings a report needs.
-//
-// The feature list is upstream's ORDER, not the compiler's: widest first, then BMI2,
-// then the narrowing SSE tiers, POPCNT last. Each entry is gated on the macro the
-// compiler defines for the flag build.sh passed, so the line describes THIS binary
-// rather than what the tier is nominally supposed to have.
-// Append to BUF at *POS, never past LEN. One helper so the block below reads as the
-// sequence of fields it is rather than as bounds arithmetic.
-[[gnu::format(printf, 4, 5)]] static void
-append(char *buf, size_t len, size_t *pos, const char *fmt, ...) {
-    if (*pos >= len)
-        return;
-    va_list args;
-    va_start(args, fmt);
-    const int n = vsnprintf(buf + *pos, len - *pos, fmt, args);
-    va_end(args);
-    if (n > 0)
-        *pos += (size_t) n < len - *pos ? (size_t) n : len - *pos - 1;
-}
-
-void uci_compiler_info(char *buf, size_t buf_len) {
-    size_t pos = 0;
-    buf[0] = '\0';
-
-    append(buf, buf_len, &pos, "\nCompiled by                : ");
-#if defined(__clang__)
-    append(buf, buf_len, &pos, "clang++ %d.%d.%d", __clang_major__, __clang_minor__,
-           __clang_patchlevel__);
-#elif defined(__GNUC__)
-    append(buf, buf_len, &pos, "g++ (GNUC) %d.%d.%d", __GNUC__, __GNUC_MINOR__,
-           __GNUC_PATCHLEVEL__);
-#else
-    append(buf, buf_len, &pos, "Unknown compiler (unknown version)");
-#endif
-#if defined(__linux__)
-    append(buf, buf_len, &pos, " on Linux");
-#elif defined(__APPLE__)
-    append(buf, buf_len, &pos, " on Apple");
-#elif defined(_WIN64)
-    append(buf, buf_len, &pos, " on Microsoft Windows 64-bit");
-#else
-    append(buf, buf_len, &pos, " on unknown system");
-#endif
-
-    append(buf, buf_len, &pos, "\nCompilation architecture   : ");
-#if defined(MCFISH_ARCH_STRING)
-    append(buf, buf_len, &pos, "%s", MCFISH_ARCH_STRING);
-#else
-    append(buf, buf_len, &pos, "(undefined architecture)");
-#endif
-
-    append(buf, buf_len, &pos, "\nCompilation settings       : %s",
-           sizeof(void *) == 8 ? "64bit" : "32bit");
-#if defined(__AVX512VBMI2__) && defined(__AVX512BITALG__)
-    append(buf, buf_len, &pos, " AVX512ICL");
-#endif
-#if defined(__AVX512VNNI__) || defined(__AVXVNNI__)
-    append(buf, buf_len, &pos, " VNNI");
-#endif
-#if defined(__AVX512F__)
-    append(buf, buf_len, &pos, " AVX512");
-#endif
-#if defined(__BMI2__)
-    append(buf, buf_len, &pos, " BMI2");
-#endif
-#if defined(__AVX2__)
-    append(buf, buf_len, &pos, " AVX2");
-#endif
-#if defined(__SSE4_1__)
-    append(buf, buf_len, &pos, " SSE41");
-#endif
-#if defined(__SSSE3__)
-    append(buf, buf_len, &pos, " SSSE3");
-#endif
-#if defined(__SSE2__)
-    append(buf, buf_len, &pos, " SSE2");
-#endif
-#if defined(__POPCNT__)
-    append(buf, buf_len, &pos, " POPCNT");
-#endif
-#if !defined(NDEBUG)
-    append(buf, buf_len, &pos, " DEBUG");
-#endif
-
-    append(buf, buf_len, &pos, "\nCompiler __VERSION__ macro : ");
-#ifdef __VERSION__
-    append(buf, buf_len, &pos, "%s", __VERSION__);
-#else
-    append(buf, buf_len, &pos, "(undefined macro)");
-#endif
-    // ONE trailing newline, not two. Upstream's `compiler_info()` ends there and its
-    // two callers add what they need: the `compiler` command's `sync_endl` makes the
-    // blank line below, and `speedtest` writes its next field straight on.
-    append(buf, buf_len, &pos, "\n");
-}
-
-void uci_engine_version(char *buf, size_t buf_len) {
-    snprintf(buf, buf_len, "%s %s", ENGINE_NAME, ENGINE_VERSION);
-}
-
 static void cmd_compiler(void) {
     char info[COMPILER_INFO_MAX];
-    uci_compiler_info(info, sizeof info);
+    version_compiler_info(info, sizeof info);
     uci_output_write(info);
     uci_output_write("\n");
 }
@@ -569,6 +459,28 @@ static void cmd_help(void) {
       "\nor read the corresponding README.md and Copying.txt files distributed along with this "
       "program.\n\n");
 }
+
+static bool execute(char *line);
+
+// Run one command for a bench. `execute` tokenises in place with strtok, so hand it a
+// mutable copy.
+static void run_command(const char *line) {
+    char buf[4096];
+    snprintf(buf, sizeof buf, "%s", line);
+    (void) execute(buf);
+}
+
+// Run a bench position's `go ...` line without the announcement; see go_line.
+static void run_go(const char *line) {
+    char buf[4096];
+    snprintf(buf, sizeof buf, "%s", line);
+    char *args = buf;
+    if (strncmp(args, "go", 2) == 0)
+        args += 2;
+    go_line(args, false);
+}
+
+static const CommandRunner BenchRunner = { .execute = run_command, .go = run_go };
 
 // Execute one command line. Return false on `quit`.
 static bool execute(char *line) {
@@ -678,14 +590,14 @@ static bool execute(char *line) {
         // Hand the argument line to the bench, which owns upstream's whole grammar.
         // A bare `bench` is upstream's published run -- the only form the signature
         // anchor is comparable against.
-        benchmark_run(args);
+        benchmark_run(args, &BenchRunner);
     } else if (strcmp(cmd, "compiler") == 0) {
         cmd_compiler();
     } else if (strcmp(cmd, "speedtest") == 0) {
         // Upstream spells the command through a constant (`BenchmarkCommand`) and
         // reports it back in the invocation echo; the name is the only place it
         // appears, so it is spelled here and in speedtest.c's two echo lines.
-        speedtest_run(args);
+        speedtest_run(args, &BenchRunner);
     } else if (strcmp(cmd, "export_net") == 0) {
         // One token, as `is >> filename` reads (uci.cpp:160-168): a path with a space
         // in it is cut at the space on both engines, and no argument at all means the
@@ -705,26 +617,6 @@ static bool execute(char *line) {
 
     return true;
 }
-
-void uci_bench_go(const char *line) {
-    // Take the same `go ...` line the command loop would, minus the announcement.
-    // benchmark.c cannot reach go_line through uci_execute without it.
-    char buf[4096];
-    snprintf(buf, sizeof buf, "%s", line);
-    char *args = buf;
-    if (strncmp(args, "go", 2) == 0)
-        args += 2;
-    go_line(args, false);
-}
-
-void uci_execute(const char *line) {
-    // `execute` tokenises in place with strtok, so hand it a mutable copy.
-    char buf[4096];
-    snprintf(buf, sizeof buf, "%s", line);
-    (void) execute(buf);
-}
-
-void uci_current_fen(char *buf, size_t buf_len) { engine_current_fen(buf, buf_len); }
 
 void uci_loop(int argc, char **argv) {
     // Announce the engine before reading a command, as upstream does from main

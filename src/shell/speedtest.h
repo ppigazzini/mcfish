@@ -13,10 +13,13 @@
 #ifndef MCFISH_SPEEDTEST_H
 #define MCFISH_SPEEDTEST_H
 
+#include "command_runner.h"
+
 // Run the speedtest. ARGS is the rest of the command line: `[threads] [ttSize]
 // [seconds]`, each defaulting when the line runs dry -- the hardware concurrency,
 // 128 MiB per thread, and 150 seconds. Every line it prints goes to stderr, as
-// upstream's does, so a `2>/dev/null` run prints nothing at all.
-void speedtest_run(const char *args);
+// upstream's does, so a `2>/dev/null` run prints nothing at all. Every
+// script line goes through RUN.
+void speedtest_run(const char *args, const CommandRunner *run);
 
 #endif  // MCFISH_SPEEDTEST_H

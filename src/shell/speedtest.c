@@ -8,8 +8,8 @@
 #include "engine.h"
 #include "engine_options.h"
 #include "speedtest_positions.h"
-#include "uci.h"
 #include "uci_output.h"
+#include "version.h"
 
 #include <inttypes.h>
 #include <limits.h>
@@ -113,10 +113,11 @@ static int count_positions(void) {
 // NODES and ELAPSED_MS accumulate the SEARCH alone -- upstream stamps its clock in the
 // on-start callback and stops it on bestmove, so neither the position parse nor the
 // per-game table clear is in the number this command divides by.
-static void run_position(const char *fen, int movetime, uint64_t *nodes, uint64_t *elapsed_ms) {
+static void run_position(
+  const CommandRunner *run, const char *fen, int movetime, uint64_t *nodes, uint64_t *elapsed_ms) {
     char line[256];
     snprintf(line, sizeof line, "position fen %s", fen);
-    uci_execute(line);
+    run->execute(line);
 
     snprintf(line, sizeof line, "go movetime %d", movetime);
     search_reset_last_nodes_searched();
@@ -124,14 +125,14 @@ static void run_position(const char *fen, int movetime, uint64_t *nodes, uint64_
     const uint64_t start = now_ms();
     // Bypass the command loop's `go` announcement, as upstream's own benchmark does:
     // it parses limits itself and calls Engine::go directly.
-    uci_bench_go(line);
+    run->go(line);
     search_wait();
     *elapsed_ms += now_ms() - start;
 
     *nodes += search_last_nodes_searched();
 }
 
-void speedtest_run(const char *args) {
+void speedtest_run(const char *args, const CommandRunner *run) {
     int threads = (int) thread_hardware_concurrency();
     int tt_size = 0;
     int desired_time_s = DEFAULT_DURATION_S;
@@ -186,10 +187,10 @@ void speedtest_run(const char *args) {
 
     char setopt[64];
     snprintf(setopt, sizeof setopt, "setoption name Threads value %d", threads);
-    uci_execute(setopt);
+    run->execute(setopt);
     snprintf(setopt, sizeof setopt, "setoption name Hash value %d", tt_size);
-    uci_execute(setopt);
-    uci_execute("setoption name UCI_Chess960 value false");
+    run->execute(setopt);
+    run->execute("setoption name UCI_Chess960 value false");
 
     // Warmup: the first three positions, at the movetimes they will get in the real
     // run, so the caches and the table are warm and the first measured position is not
@@ -197,19 +198,19 @@ void speedtest_run(const char *args) {
     int warmed = 0;
     uint64_t discard_nodes = 0, discard_ms = 0;
     for (int g = 0; g < SpeedtestGameCount && warmed < NUM_WARMUP_POSITIONS; ++g) {
-        uci_execute("ucinewgame");
+        run->execute("ucinewgame");
         int ply = 1;
         for (const char *const *fen = SpeedtestGames[g];
              *fen != nullptr && warmed < NUM_WARMUP_POSITIONS; ++fen) {
             // One newline is produced by the search, so omit it here (uci.cpp:344).
             fprintf(stderr, "\rWarmup position %d/%d", ++warmed, NUM_WARMUP_POSITIONS);
-            run_position(*fen, (int) (corrected_time(ply++) * (double) scale), &discard_nodes,
+            run_position(run, *fen, (int) (corrected_time(ply++) * (double) scale), &discard_nodes,
                          &discard_ms);
         }
     }
     fprintf(stderr, "\n");
 
-    uci_execute("ucinewgame");  // may take a while: it clears the whole table
+    run->execute("ucinewgame");  // may take a while: it clears the whole table
 
     // Sample the table's fill at two ages after every search: 0 is what this search
     // touched, 999 is everything the game has. Upstream hardcodes exactly these two
@@ -223,11 +224,12 @@ void speedtest_run(const char *args) {
     int position = 0;
 
     for (int g = 0; g < SpeedtestGameCount; ++g) {
-        uci_execute("ucinewgame");
+        run->execute("ucinewgame");
         int ply = 1;
         for (const char *const *fen = SpeedtestGames[g]; *fen != nullptr; ++fen) {
             fprintf(stderr, "\rPosition %d/%d", ++position, total_positions);
-            run_position(*fen, (int) (corrected_time(ply++) * (double) scale), &nodes, &elapsed_ms);
+            run_position(run, *fen, (int) (corrected_time(ply++) * (double) scale), &nodes,
+                         &elapsed_ms);
 
             ++hashfull_readings;
             for (int i = 0; i < 2; ++i) {
@@ -244,9 +246,8 @@ void speedtest_run(const char *args) {
     const uint64_t total_ms = elapsed_ms < 1 ? 1 : elapsed_ms;
     const int readings = hashfull_readings < 1 ? 1 : hashfull_readings;
 
-    char version[64], compiler[COMPILER_INFO_MAX];
-    uci_engine_version(version, sizeof version);
-    uci_compiler_info(compiler, sizeof compiler);
+    char compiler[COMPILER_INFO_MAX];
+    version_compiler_info(compiler, sizeof compiler);
 
     char *const numa = worker_pool_numa_config_string();
     char *const binding = worker_pool_thread_binding_string();
@@ -269,8 +270,8 @@ void speedtest_run(const char *args) {
             "Total nodes searched       : %" PRIu64 "\n"
             "Total search time [s]      : %g\n"
             "Nodes/second               : %" PRIu64 "\n",
-            version, compiler, has_large_pages() ? "yes" : "no", original, filled,
-            numa != nullptr ? numa : "", threads,
+            ENGINE_NAME " " ENGINE_VERSION, compiler, has_large_pages() ? "yes" : "no", original,
+            filled, numa != nullptr ? numa : "", threads,
             binding != nullptr && binding[0] != '\0' ? binding : "none", tt_size,
             (int) max_hashfull[0], (int) (total_hashfull[0] / readings), (int) max_hashfull[1],
             (int) (total_hashfull[1] / readings), nodes, (double) total_ms / 1000.0,
