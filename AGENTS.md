@@ -134,8 +134,8 @@ The consequences an agent gets wrong before reading
   making `movetime` mean nodes was declined as "a defined-behaviour divergence the
   bench and goldens depend on" — a claim carried over from a sibling where it was
   true; here `nodestime` appears in `tools/` exactly once, as the handshake option
-  line, so the conversion is inert in every gated path (`5fd1e1aa`). `hash_bytes`'
-  sign-extended tail was declined as "reproduced on purpose, and its consumers are
+  line, so the conversion is inert in every gated path (`5fd1e1aa`). The net content
+  hash's sign-extended tail was declined as "reproduced on purpose, and its consumers are
   dead" — and dead is precisely why it was safe, since the net reader compares the
   u32 ARCHITECTURE hashes and never reaches that function (`4f53b96d`). A decision
   to leave a defect alone is a claim about this tree, and it rots the same way a

@@ -1535,7 +1535,6 @@ NEGATIVE_CONTROL_ROWS=(
   "a decoded symbol is unbounded%src/platform/syzygy/decode.c%s#if (largest >= symlen_size) {#if (largest >= (uint64_t) -1) {#%malformed%hold"
   "an unbounded search is never stopped%src/shell/engine.c%s#if (search_running_unbounded())#if (false \&\& search_running_unbounded())#%async-check%run"
   "every search is stopped, bounded or not%src/shell/engine.c%s#if (search_running_unbounded())#if (true \|\| search_running_unbounded())#%async-check%run"
-  "hash_bytes sign-extends its tail%src/engine/eval/nnue/nnue_hash.c%s#k = (k << 8) | (uint64_t) data\[tail + i\];#k = (k << 8) | (uint64_t) (int64_t) (int8_t) data[tail + i];#%test%run"
   # The mapping allocator is outside BOTH leak checkers -- LeakSanitizer walks the
   # malloc heap, memcheck intercepts allocators, and neither sees an anonymous
   # mapping. Before test_page_allocator existed this mutation passed all twenty
