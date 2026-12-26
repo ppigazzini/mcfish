@@ -556,9 +556,10 @@ static void threat_changed_indices(uint8_t perspective,
     // One walk over the dirty threats: orient the whole record with ONE xor against the
     // per-walk mask (nnue_full_orient_mask broadcasts the orientation and swap onto the
     // record's own lanes and folds the walk direction into bit 31), index the feature
-    // straight from the oriented word, preload its scattered weight row before the
-    // apply reads it (read hint, low locality), and route by the xored record's sign
-    // alone -- upstream append_changed_indices' `insert = add ? added : removed`. An
+    // straight from the oriented word, and route by the xored record's sign alone --
+    // upstream append_changed_indices' `insert = add ? added : removed`. Preload the
+    // scattered weight row of an ADDED feature before the apply reads it (read hint, low
+    // locality); a row being removed was read when it was added. An
     // excluded pair indexes past NNUE_FULL_DIMENSIONS, which is the exclusion mechanism
     // (see nnue_feature.h). Keep the index math scalar: under LTO clang auto-vectorizes
     // this loop into vpgatherqd table lookups, which cost
@@ -569,11 +570,11 @@ static void threat_changed_indices(uint8_t perspective,
     for (size_t list_index = 0; list_index < thr_list_len; list_index++) {
         const uint32_t rec = thr_list[list_index].data ^ walk_mask;
         const uint32_t index = nnue_full_make_index(rec);
-        __builtin_prefetch(thr_weights + (size_t) index * NNUE_HALF_DIMENSIONS, 0, 1);
         if (index >= NNUE_FULL_DIMENSIONS) {
             continue;
         }
         if ((int32_t) rec < 0) {
+            __builtin_prefetch(thr_weights + (size_t) index * NNUE_HALF_DIMENSIONS, 0, 1);
             added[added_len++] = index;
         } else {
             removed[removed_len++] = index;
@@ -636,11 +637,9 @@ static void threat_changed_indices_both(uint8_t white_ksq,
         const uint32_t white_index = nnue_full_make_index(data ^ white_mask);
         const uint32_t black_index = nnue_full_make_index(data ^ black_mask);
 
-        __builtin_prefetch(thr_weights + (size_t) white_index * NNUE_HALF_DIMENSIONS, 0, 1);
-        __builtin_prefetch(thr_weights + (size_t) black_index * NNUE_HALF_DIMENSIONS, 0, 1);
-
         if (white_index < NNUE_FULL_DIMENSIONS) {
             if (add) {
+                __builtin_prefetch(thr_weights + (size_t) white_index * NNUE_HALF_DIMENSIONS, 0, 1);
                 white_added[white_added_len++] = white_index;
             } else {
                 white_removed[white_removed_len++] = white_index;
@@ -648,6 +647,7 @@ static void threat_changed_indices_both(uint8_t white_ksq,
         }
         if (black_index < NNUE_FULL_DIMENSIONS) {
             if (add) {
+                __builtin_prefetch(thr_weights + (size_t) black_index * NNUE_HALF_DIMENSIONS, 0, 1);
                 black_added[black_added_len++] = black_index;
             } else {
                 black_removed[black_removed_len++] = black_index;
