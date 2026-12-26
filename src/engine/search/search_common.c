@@ -112,6 +112,10 @@ Value search_value_to_tt(Value v, int ply) {
 }
 
 Value search_value_from_tt(Value v, int ply, int r50c) {
+    // Test the common case first: VALUE_NONE is outside this range too.
+    if (v > VALUE_TB_LOSS_IN_MAX_PLY && v < VALUE_TB_WIN_IN_MAX_PLY)
+        return v;
+
     if (!value_is_valid(v))
         return VALUE_NONE;
 
@@ -127,15 +131,11 @@ Value search_value_from_tt(Value v, int ply, int r50c) {
     }
 
     // Handle a TB loss or worse.
-    if (value_is_loss(v)) {
-        if (value_is_mated(v) && VALUE_MATE + v > 100 - r50c)
-            return (Value) (VALUE_TB_LOSS_IN_MAX_PLY + 1);
-        if (VALUE_TB + v > 100 - r50c)
-            return (Value) (VALUE_TB_LOSS_IN_MAX_PLY + 1);
-        return (Value) (v + ply);
-    }
-
-    return v;
+    if (value_is_mated(v) && VALUE_MATE + v > 100 - r50c)
+        return (Value) (VALUE_TB_LOSS_IN_MAX_PLY + 1);
+    if (VALUE_TB + v > 100 - r50c)
+        return (Value) (VALUE_TB_LOSS_IN_MAX_PLY + 1);
+    return (Value) (v + ply);
 }
 
 Value to_corrected_static_eval(Value v, int cv) {
