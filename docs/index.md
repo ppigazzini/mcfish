@@ -71,7 +71,7 @@ written relative to Stockfish's `src/`, as *upstream `nnue/network.cpp`*.
 | [type-design.md](type-design.md) | Engine and platform contributors | What each quantity denotes, the two instruments C23 gives and why they differ in strength, the five maps, why there is no `Key` or `Value` type, the cost rule, and what a compile error does and does not stop |
 | [performance.md](performance.md) | Anyone measuring a refactor or an optimisation | The ten local-only instruments and the order to reach for them in, the two corrections without which the instruction axis lies, where this port stands against the golden on the spine, what an Elo cell can and cannot resolve, and the one axis that measures more than a single thread |
 | [tooling-ci.md](tooling-ci.md) | All developers | Every `./build.sh` step and what it gates, the source arrays that decide what is gated at all, the golden-diff harness and its normalization, fact tables versus goldens, the anchor versus the finish line, the CI lanes |
-| [references.md](references.md) | All developers | Stockfish, chess-domain, C23, Syzygy and NNUE references |
+| [references.md](references.md) | All developers | Stockfish, chess-domain, C23, Syzygy, NNUE, architecture, measurement and CI references |
 | [writing.md](writing.md) | Anyone editing these docs | How the set is organised, the writing rules, the hot/cold map, code-comment style, and what `docs-lint` cannot check |
 | [glossary.md](glossary.md) | All contributors | Every word this set uses without defining it, in four tiers that must not be confused: upstream's vocabulary and the symbol that carries it here, this repository's own, the words that mean two things, and the testing field's |
 

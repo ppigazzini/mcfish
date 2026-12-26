@@ -97,9 +97,11 @@ free while the other is not. Only disassembly separates them.
 
 **That rules out a deductive verifier as a gate**, and it is worth saying why so
 the question is not reopened. A source-analysing prover has to parse the tree
-with its own front end, and no current one parses this dialect: Frama-C 33.0~beta
-— the newest release — rejects 9 of the 14 C23 features above, accepting only
-`bool`/`true`/`false`, `typeof`, binary literals, `alignas` and `unreachable`.
+with its own front end, and none is known to parse this dialect: Frama-C 33.0~beta
+rejects 9 of the 14 C23 features above, accepting only
+`bool`/`true`/`false`, `typeof`, binary literals, `alignas` and `unreachable`, and
+through 34.0 its [changelog](https://www.frama-c.com/html/changelog.html)
+adds no C23 beyond the `bool` keywords.
 Several of the rejects have no workaround at all: `auto`, digit separators and
 `[[attributes]]` are lexical and type-inference features, so no macro can stand
 in for them. Adopting such a tool means writing the engine in the subset it

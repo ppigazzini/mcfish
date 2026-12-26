@@ -15,6 +15,8 @@ everything here.
   Stockfish disagree, Stockfish wins.
   - [Bench and the node signature][sf-bench] — the finish line for this port.
   - [Stockfish releases][sf-releases] — the `Bench:` line for a tagged commit.
+    [Stockfish 19][sf-19] is where the pawn-pair features arrived and the secondary
+    net went; [engine-eval.md](engine-eval.md) names the architecture ported here.
 
 ## Chess programming
 
@@ -53,6 +55,12 @@ everything here.
   behaviour, with per-version notes.
 - [clang diagnostics reference][clang-diag] — what each flag in the warning set
   actually catches.
+- [WG14 document log][wg14-log] — every proposal's latest revision and the current
+  C2y working draft, which is where a feature newer than the standard above is read.
+- [GCC releases][gcc-releases] · [LLVM releases][llvm-releases] — each release's
+  changes, to read before CI's compiler moves. A `gcc` given no `-std`
+  compiles gnu23 only from GCC 15, so a probe run outside `build.sh` names
+  `-std=c23`.
 
 ## Type theory and type design
 
@@ -87,10 +95,11 @@ exactly the property a `Depth` type would need and cannot have.
 **Strong typedefs in C specifically.** The thing C does not yet have, and the
 reason this port's enum tier is a promoted warning rather than a language rule.
 
-- [WG14 N3320, "strong-typedef"][n3320] — `_Newtype` and the `[[strong]]`
-  attribute: a distinct type with the same representation that still propagates
-  through arithmetic. **A proposal, implemented by no compiler this port builds
-  with.** Watch it; do not plan on it.
+- [WG14 N3587, "Strong typedefs"][n3587] — the `[[strong]]` attribute: a type that
+  mixes with no other strong type and still propagates through arithmetic. A plain
+  integer converts into one without a cast, so it would stop a swap and not a raw
+  value. **A proposal, implemented by no compiler this port builds with.** Watch it;
+  do not plan on it.
 - [MISRA C essential type model][misra-essential] — the industrial precedent for
   the same idea enforced by a checker rather than by the compiler.
 
@@ -116,11 +125,27 @@ this type will cost".
 
 [pfpl]: https://www.cs.cmu.edu/~rwh/pfpl.html
 [boolblind]: https://existentialtype.wordpress.com/2011/03/15/boolean-blindness/
-[kennedy]: https://www.microsoft.com/en-us/research/publication/types-for-units-of-measure-theory-and-practice/
-[n3320]: https://www.open-std.org/jtc1/sc22/wg14/www/docs/n3320.htm
+[kennedy]: https://doi.org/10.1007/978-3-642-17685-2_8
+[n3587]: https://www.open-std.org/jtc1/sc22/wg14/www/docs/n3587.htm
 [misra-essential]: https://misra.org.uk/
 [zero-overhead]: https://www.stroustrup.com/ETAPS-corrected-draft.pdf
 [aara]: https://www.cs.cmu.edu/~janh/assets/pdf/HoffmannJ21.pdf
+
+## Architecture
+
+Background for [architecture.md](architecture.md).
+
+- [Parnas, "On the Criteria To Be Used in Decomposing Systems into Modules"][parnas]
+  — a module is a decision hidden from the rest, not a step of the program. Each
+  seam hides one: which host the engine runs in.
+- Lakos, *Large-Scale C++ Software Design* (1996) and *Large-Scale C++ Volume I*
+  (2019) — physical design: a dependency is what the linker sees. C has no import
+  graph to lint, so `./build.sh zone-check` asks the linker.
+- [Seemann, "Composition Root"][comp-root] — one place that may name every
+  implementation and that nothing names, which is
+  [`../src/shell/main.c`](../src/shell/main.c).
+- [Kladov, "ARCHITECTURE.md"][arch-md] — a map answering where a thing lives,
+  holding only what seldom changes.
 
 ## Translation units, LTO and layout
 
@@ -170,11 +195,50 @@ where this tree's own measurements live.
   - [Optimizing subroutines in assembly][agner-asm] — why a legacy-SSE memory
     operand folds only when it is 16-byte aligned, the reason for `simd.h`'s
     aligned load forms.
+- [uops.info][uops] — measured latency, throughput and port use, searched by
+  instruction: the second source to read before arguing from one of Agner's rows.
+- [llvm-mca][llvm-mca] — port pressure and throughput of one block, computed. It
+  models no cache hierarchy, no front end and no branch prediction, so it cannot
+  price a table or a branch.
+- [Bakhvalov, *Performance Analysis and Tuning on Modern CPUs*][perf-book] — the
+  top-down method, for turning PMU counters into a named bottleneck.
+- [Mytkowicz et al., "Producing Wrong Data Without Doing Anything Obviously
+  Wrong!"][wrong-data] — link order and the size of the environment can each move a
+  timing by more than the change under test.
+- [Lemire, "Same instructions, different speed: code placement"][placement] — that
+  effect isolated: three instructions, twice the time when the loop crosses a page.
+  An equal instruction count does not promise an equal clock.
+- [Lemire, "The x86-64 levels do not match the hardware"][x86-levels] — the psABI
+  levels leave out instructions every part at that level has, so a tier is a feature
+  set and not a level.
 - [Intel intrinsics guide][intel-intrinsics] — the lookup for upstream's per-ISA
   kernels.
 - [What every programmer should know about memory][drepper] — cache lines,
   alignment and data layout.
 - [Transparent hugepages][thp] — the alignment and size `MADV_HUGEPAGE` requires.
+
+## Gates, CI and testing
+
+Background for [tooling-ci.md](tooling-ci.md).
+
+- [libFuzzer][libfuzzer] — the engine behind `./build.sh fuzz-search` and
+  `fuzz-tb`. It is maintained for bug fixes only and takes no new features.
+- [Kladov, "Finding Bugs"][finding-bugs] — a bug the fuzzer missed is a defect in the
+  fuzzer, and a generated input is worth what its oracle is worth.
+- [How SQLite Is Tested][sqlite-testing] — malformed files, failed allocations and
+  I/O errors each driven by a harness of its own, the shape of
+  [`../tools/malformed.sh`](../tools/malformed.sh).
+- [Petrović et al., "Practical Mutation Testing at Scale"][mutation-scale] — few
+  mutants, chosen and only in changed code, over mutating a whole tree. A row of
+  `./build.sh negative-control` is one such mutant.
+- [GitHub Actions: workflow dependency lockfiles][gha-lock] — what `actions.lock`
+  records and what the runner refuses. It pins actions, transitive ones included, and
+  no reusable workflow; [locking a workflow's dependencies][gha-lock-howto] is the
+  procedure.
+- [GitHub Actions: secure use][gha-secure] — token permissions, untrusted input and
+  third-party actions. [zizmor's audits][zizmor] are those rules as CI checks them,
+  one page per finding.
+- [ShellCheck][shellcheck] — each `SC` code has a page saying what the warning means.
 
 ## Licensing
 
@@ -185,21 +249,42 @@ where this tree's own measurements live.
 [agner-asm]:    https://www.agner.org/optimize/optimizing_assembly.pdf
 [agner-tables]: https://www.agner.org/optimize/instruction_tables.pdf
 [agner-uarch]:  https://www.agner.org/optimize/microarchitecture.pdf
+[arch-md]:      https://matklad.github.io/2021/02/06/ARCHITECTURE.md.html
 [c-structure]:  https://www.lucavallin.com/blog/how-to-structure-c-projects-my-experience-best-practices
 [clang-attr]:   https://clang.llvm.org/docs/AttributeReference.html
 [clang-diag]:   https://clang.llvm.org/docs/DiagnosticsReference.html
 [clang-vec]:    https://clang.llvm.org/docs/LanguageExtensions.html#vectors-and-extended-vectors
-[cppref-c]:     https://en.cppreference.com/w/c
+[comp-root]:    https://blog.ploeh.dk/2011/07/28/CompositionRoot/
+[cppref-c]:     https://en.cppreference.com/c
 [drepper]:      https://www.akkadia.org/drepper/cpumemory.pdf
+[finding-bugs]: https://matklad.github.io/2026/09/19/finding-bugs.html
 [gcc-attr]:     https://gcc.gnu.org/onlinedocs/gcc/Common-Function-Attributes.html
+[gcc-releases]: https://gcc.gnu.org/releases.html
+[gha-lock]:     https://docs.github.com/en/actions/concepts/security/workflow-dependency-lockfiles
+[gha-lock-howto]: https://docs.github.com/en/actions/how-tos/secure-your-work/lock-workflow-dependencies
+[gha-secure]:   https://docs.github.com/en/actions/reference/security/secure-use
 [intel-intrinsics]: https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html
 [jb-lto]:       https://blog.jetbrains.com/clion/2022/05/testing-3-approaches-performance-cpp_apps/
+[libfuzzer]:    https://llvm.org/docs/LibFuzzer.html
 [llvm-atomics]: https://llvm.org/docs/Atomics.html
+[llvm-mca]:     https://llvm.org/docs/CommandGuide/llvm-mca.html
+[llvm-releases]: https://releases.llvm.org/
 [llvm-vec]:     https://llvm.org/docs/Vectorizers.html
 [lto-guide]:    https://convolv.es/guides/lto/
 [lto-survey]:   https://gist.github.com/MangaD/2822580b199c605009bb53c892383d93
+[mutation-scale]: https://arxiv.org/abs/2102.11378
+[parnas]:       https://doi.org/10.1145/361598.361623
+[perf-book]:    https://github.com/dendibakh/perf-book
+[placement]:    https://lemire.me/blog/2026/12/08/same-instructions-different-speed-code-placement/
+[shellcheck]:   https://www.shellcheck.net/wiki/
+[sqlite-testing]: https://www.sqlite.org/testing.html
 [thinlto]:      https://storage.googleapis.com/gweb-research2023-media/pubtools/pdf/af0a39422b19fbbe063479f5d3a71d9278677314.pdf
 [thp]:          https://docs.kernel.org/admin-guide/mm/transhuge.html
+[uops]:         https://uops.info/
+[wg14-log]:     https://www.open-std.org/jtc1/sc22/wg14/www/wg14_document_log
+[wrong-data]:   https://doi.org/10.1145/1508244.1508275
+[x86-levels]:   https://lemire.me/blog/2026/12/09/the-x86-64-levels-do-not-match-the-hardware/
+[zizmor]:       https://docs.zizmor.sh/audits/
 [cpw]:          https://www.chessprogramming.org/Main_Page
 [cpw-960]:      https://www.chessprogramming.org/Chess960
 [cpw-ab]:       https://www.chessprogramming.org/Alpha-Beta
@@ -217,6 +302,7 @@ where this tree's own measurements live.
 [n3220]:        https://www.open-std.org/jtc1/sc22/wg14/www/docs/n3220.pdf
 [nnue-doc]:     https://github.com/official-stockfish/nnue-pytorch/blob/master/docs/nnue.md
 [odbl]:         https://opendatacommons.org/licenses/odbl/odbl-10.txt
+[sf-19]:        https://stockfishchess.org/blog/2026/stockfish-19/
 [sf-bench]:     https://github.com/official-stockfish/Stockfish/wiki/Regression-Tests
 [sf-nnue]:      https://github.com/official-stockfish/Stockfish/tree/master/src/nnue
 [sf-releases]:  https://github.com/official-stockfish/Stockfish/releases

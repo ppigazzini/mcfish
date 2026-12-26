@@ -74,9 +74,10 @@ swap a hard error. `HistLimit` is the worked example, and it compiles to a
 byte-identical `.text`. A bare `constexpr int` would not do it — it names the value
 and leaves both parameters `int`, which is a rename dressed as a guarantee.
 
-**C's third option is absent.** WG14's strong-typedef proposal (`_Newtype`, the
-`[[strong]]` attribute) would give a distinct type that still participates in
-arithmetic, which is exactly what a score or a key would need. It is a proposal
+**C's third option is absent.** WG14's strong-typedef proposal, the `[[strong]]`
+attribute, would give a type that refuses every other strong type and still
+participates in arithmetic, which is what a score or a key would need. A plain integer
+would still convert into it without a cast. It is a proposal
 for a future revision, implemented by no compiler this port builds with, and
 [references.md](references.md) carries it as a thing to watch rather than a
 thing to use.
