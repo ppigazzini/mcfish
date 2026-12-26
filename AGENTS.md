@@ -446,10 +446,11 @@ There is **no Makefile and no build system**. A new `.c` file must be added to
 **A behaviour-changing edit is not done until a gate says so.**
 
 ```sh
-./build.sh parity       # the aggregate: twenty gates. build, zone-check, fmt,
-                        # docs-lint, shellcheck, cite-check, type-check, the four
-                        # coverage gates, test, signature, speedtest-check,
-                        # simd-scalar, perft, golden, tb, malformed, attribution
+./build.sh parity       # the aggregate: twenty-one gates. build, zone-check,
+                        # engine-standalone, fmt, docs-lint, shellcheck,
+                        # cite-check, type-check, the four coverage gates, test,
+                        # signature, speedtest-check, simd-scalar, perft, golden,
+                        # tb, malformed, attribution
 ./build.sh signature    # just the anchor
 ./build.sh test         # unit + property suite, ASan+UBSan
 ```

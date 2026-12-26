@@ -752,6 +752,9 @@ check_source_lists() {
 do_zone_check() {
   info "zone check: engine/ + platform/ must link without shell/"
   check_source_lists
+  # The link sees calls only. A type or a constant crosses a zone through a header and
+  # leaves no symbol, so read the include lines too.
+  python3 tools/include_check.py
   info "zone check: ${#SOURCES[@]} sources, ${#ENGINE_SOURCES[@]} of them in the engine zone, all accounted for"
   mkdir -p build
   # Link with a stub main so the archive is exercised, not just compiled: a
@@ -1515,6 +1518,10 @@ do_malformed() {
 # the open work, not a bigger timeout.
 NEGATIVE_CONTROL_ROWS=(
   "razor margin 339->340%src/engine/search/search_common.c%s#339 \* depth#340 * depth#%signature%run"
+  # No call crosses in either of these, so both link gates stay green over them.
+  "an engine header includes platform%src/engine/state/worker_layout.h%s,#include \"atomic.h\",&\n#include \"../../platform/clock.h\",%zone-check%run"
+  "two board modules include each other%src/engine/board/repetition.c%s,#include \"attacks.h\",&\n#include \"legality.h\",%zone-check%run"
+  "the engine calls the platform clock%src/engine/search/search_id.c%s,: TimeNowMs() - id,: ({ extern uint64_t now_ms(void); (TimePoint) now_ms(); }) - id,%engine-standalone%run"
   "d omits Checkers:%src/engine/board/fen.c%s#Checkers: #CheckersZ: #%golden%run"
   "no knight under-promotion%src/engine/board/movegen.c%/make_move_typed(PROMOTION, from, to, KNIGHT)/d%perft%run"
   "scalar shift off by one%src/engine/eval/nnue/simd.h%s#(Elem) (a.l\[i\] >> s)#(Elem) (a.l[i] >> (s + 1))#%simd-scalar%run"
@@ -1587,7 +1594,6 @@ negative_control_restore() {
 LANE_EXCUSED=(
   "bench:a command, not a gate -- it asserts nothing"
   "clean:removes artefacts; nothing to assert"
-  "engine-standalone:a link probe for the engine zone, subsumed by zone-check in parity"
   "fmt-fix:the writing half of fmt, which parity runs"
   "golden-update:refuses by default (do_golden_update); golden-audit --write replaces it"
   "help:prints the step list"
@@ -3895,6 +3901,7 @@ do_parity() {
 
   do_build
   do_zone_check
+  do_engine_standalone
 
   do_fmt || { [[ $? -eq 127 ]] && skipped+=(fmt) || return 1; }
 
@@ -3989,7 +3996,8 @@ usage: ./build.sh <step> [args]
   tb-cursed          cursed-win/blessed-loss DTZ>100 branches (needs tb-fetch 5)
   tb                 assert Syzygy discovery and the root probe vs tools/tb.golden
   malformed          assert a crafted tablebase file is still refused (asan+ubsan)
-  zone-check         assert engine/+platform/ link without shell/
+  zone-check         assert engine/+platform/ link without shell/, and no include
+                     crosses a zone or closes a circle
   engine-standalone  ratchet the engine->platform edge (link engine/ alone)
   fmt / fmt-fix      check / apply clang-format
   docs-lint          check docs for dead links and stale paths

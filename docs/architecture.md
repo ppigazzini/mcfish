@@ -28,14 +28,15 @@ The intended stack is `shell -> platform -> engine`, engine at the bottom.
 `platform/` is not a layer *beneath* the engine: it is the runtime that hosts the
 engine, so it is allowed to depend on engine types, not the other way round.
 
-**Inside `engine/` there is no further layering rule**, and one edge relies on that:
-`board/position.c` includes `search/tt.h` and `search/history.h` so the make can
-issue the child's transposition and history prefetches from the point its keys become
-final, which is where upstream issues them (`position.cpp:1006-1010`). Upstream's
-`position.cpp` includes `tt.h` and `history.h` for exactly the same reason. Hoisting
-those prefetches out to the caller — which is what the port did before — costs the
-lead time the rest of the make would have given them, and no counter here can see it:
-callgrind does not model prefetch at all, and a prefetch retires as one instruction.
+**Inside a zone the one rule is that no two modules include each other**, directly or
+through others, where a module is a `.h` with its `.c`. There is no order of
+directories: `board/position.c` includes `search/history.h`, so the make can prefetch
+the child's history rows from the point its keys become final, which is where upstream
+does it (`position.cpp:1076-1080`). Prefetching from the caller instead costs the lead
+time the rest of the make gives, and no counter here can see it: callgrind does not
+model prefetch at all, and a prefetch retires as one instruction. That edge closes no
+circle because [`position_types.h`](../src/engine/board/position_types.h) holds the
+records both sides read.
 
 ```mermaid
 flowchart TD
@@ -53,9 +54,9 @@ flowchart TD
 the standalone chess library its header comments claim, and every host service it
 needs arrives through an injection seam.
 
-That is **checked, not asserted**. `zone-check` is structurally blind to this
-direction, because the array it links contains all of `platform/`, so a sentence
-here could drift with nothing to contradict it.
+That is **checked, not asserted**. `zone-check` refuses an include in this
+direction and cannot see a call, because the array it links contains all of
+`platform/`.
 `./build.sh engine-standalone` compiles every `src/engine/*.c` alone, links them
 with nothing else, and fails on any undefined symbol —
 [`../tools/engine_platform.baseline`](../tools/engine_platform.baseline) is empty,
@@ -217,30 +218,33 @@ binary will not see it.
 
 ## How the zone rule is enforced
 
-C has no module system, so there is no import graph to lint and no compiler error
-for a stray include. The enforcement here is **link-time**, and it lives in
-[`../build.sh`](../build.sh):
+C has no module system, so no compiler error reports a stray include. Two checks do,
+one over the link and one over the include lines, and one step runs both:
 
 ```bash
 ./build.sh zone-check
 ```
 
-`do_zone_check` compiles the `ENGINE_SOURCES` list together with a generated stub
+**The include lines** are read by
+[`../tools/include_check.py`](../tools/include_check.py). It fails on an include that
+climbs from a zone to one above it, and on modules that include each other in a circle.
+It has no baseline. The link cannot stand in for it: a type, an inline function or a
+constant crosses a zone through a header and leaves no undefined symbol.
+
+**The link** proves the calls. `do_zone_check` compiles the `ENGINE_SOURCES` list together with a generated stub
 `main` and links the result. No `src/shell/` object is on the command line. If an
 engine file has grown a call into `uci.c` or `benchmark.c`, the link fails with an
 undefined symbol.
 
-Three properties of this check matter:
+Three properties of the link matter:
 
 - **It links, it does not merely compile.** Compiling would only prove the
   declarations are visible; linking is what proves no call is left dangling. A
   forbidden call to a shell function compiles fine against any prototype and fails
   only at link time.
 - **It cannot see the engine→platform edge.** Every `platform/` file is *inside*
-  `ENGINE_SOURCES`, so an engine file's include of a platform header resolves and
-  the check passes. `zone-check` proves exactly one thing: engine plus platform
-  links without shell. It says nothing about the boundary between engine and
-  platform — `engine-standalone` is the gate for that.
+  `ENGINE_SOURCES`, so an engine file's call into the platform resolves and the link
+  succeeds. `engine-standalone` is the gate for that call.
 - **It cannot see a file that is not in the array** — so it checks the array
   first. `do_zone_check` compares both `SOURCES` and `ENGINE_SOURCES` against
   `find src -name '*.c'` before it links anything, which is what keeps the proof
@@ -439,13 +443,13 @@ The zone diagram above is the shape all of that lands into.
 
 ## The gates
 
-The zone boundary is **checked, not described**, and the two checks are blind
-where each other sees: one links engine plus platform without a shell, the other
-links engine alone without a platform.
+The zone boundary is **checked, not described**, by two steps that each see what the
+other cannot: one links engine plus platform without a shell and reads the include
+lines, the other links engine alone without a platform. `parity` runs both.
 
 | step | what it proves here | owned by |
 |---|---|---|
-| `zone-check` | that no `engine/` file calls into `shell/`, over the whole zone rather than over whatever the array happens to name | this page |
+| `zone-check` | that no `engine/` file calls into `shell/`, over the whole zone rather than over whatever the array happens to name; that no include climbs to a zone above; that no modules include each other in a circle | this page |
 | `engine-standalone` | the engine→platform edge, as a ratcheted COUNT rather than a claim | this page |
 | `test` | a second, independent instance of `zone-check` with the same blind spots: the suite links the same `ENGINE_SOURCES` and a test needing a shell symbol does not link | [tooling-ci.md](tooling-ci.md) |
 | `fuzz-search` | that the engine zone runs with no host registered at all, under ASan and UBSan | [engine-search.md](engine-search.md) |
@@ -458,9 +462,9 @@ rule it holds.
 ### `./build.sh engine-standalone`
 
 Compiles every `src/engine/*.c` alone and links them with **no** platform object, so
-the engine→platform edge is measured rather than asserted. `zone-check` cannot see
-that edge at all — every `platform/` file is inside `ENGINE_SOURCES`, so an engine
-file's include of a platform header resolves and the check passes.
+the engine→platform edge is measured rather than asserted. `zone-check` cannot see a
+call over that edge — every `platform/` file is inside `ENGINE_SOURCES`, so the call
+resolves and the link succeeds.
 
 What survives the link is a list of undefined symbols, and the gate ratchets it
 against [`../tools/engine_platform.baseline`](../tools/engine_platform.baseline). A

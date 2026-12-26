@@ -40,13 +40,14 @@ its sibling. Run it unpiped, or redirect and test `$?`.
   `./build.sh tsan-search` for the search itself. A race does not have to fire to
   be there.
 
-All twenty, in the order `parity` runs them. The first seven are static — they
+All twenty-one, in the order `parity` runs them. The first twelve are static — they
 read the tree rather than run the engine, so they fail in seconds:
 
 | Gate | Asserts |
 |---|---|
 | `build` | the files in `SOURCES` compile under the full warning set |
-| `zone-check` | `engine/` + `platform/` link with no `shell/` object |
+| `zone-check` | `engine/` + `platform/` link with no `shell/` object, no include climbs to a zone above, and no modules include each other in a circle |
+| `engine-standalone` | `engine/` links with no `platform/` object |
 | `fmt` | clang-format is clean |
 | `docs-lint` | no dead doc links, no named paths that do not exist |
 | `shellcheck` | every tracked `.sh` is clean at severity `style`, against a pinned shellcheck |
