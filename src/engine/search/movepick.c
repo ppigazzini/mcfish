@@ -514,7 +514,7 @@ static void sort_all(ExtMove *entries, size_t count) {
 }
 
 static void partial_insertion_sort(ExtMove *entries, size_t count, int limit) {
-    if (count == 0)
+    if (count <= 1)
         return;
 
 #ifdef MOVEPICK_ROUTE_QUIETS
