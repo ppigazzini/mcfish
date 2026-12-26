@@ -57,7 +57,6 @@ static bool solo_resize(void *ctx, size_t count) {
         return false;
 
     const WorkerCtorInputs in = { .shared_history = SoloBank,
-                                  .threads = nullptr,
                                   .thread_idx = 0,
                                   .numa_thread_idx = 0,
                                   .numa_total = 1,

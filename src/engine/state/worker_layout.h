@@ -25,7 +25,6 @@
 #ifndef MCFISH_WORKER_LAYOUT_H
 #define MCFISH_WORKER_LAYOUT_H
 
-#include "../../platform/thread_pool.h"
 #include "atomic.h"
 #include "../board/position.h"
 #include "../board/types.h"
@@ -94,8 +93,6 @@ typedef struct SearchWorker {
     size_t numa_thread_idx;
     size_t numa_total;
     size_t numa_access_token;
-
-    ThreadPool *threads;
 } SearchWorker;
 
 static inline bool worker_is_mainthread(const SearchWorker *w) { return w->thread_idx == 0; }

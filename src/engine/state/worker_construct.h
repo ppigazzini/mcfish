@@ -24,7 +24,6 @@
 // worker's identity within the pool and within its NUMA node.
 typedef struct {
     SharedHistories *shared_history;  // this worker's NUMA node's bank
-    ThreadPool *threads;
     size_t thread_idx;
     size_t numa_thread_idx;
     size_t numa_total;

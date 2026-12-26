@@ -1,6 +1,7 @@
 #include "worker_pool.h"
 
 #include "numa.h"
+#include "thread_pool.h"
 #include "../engine/state/worker_construct.h"
 #include "../engine/search/pool_source.h"
 #include "../engine/search/tt.h"
@@ -126,7 +127,6 @@ static bool builder_build(void *ctx, size_t idx, Thread *thread) {
 
     const WorkerCtorInputs in = {
         .shared_history = bank,
-        .threads = &Pool,
         .thread_idx = idx,
         .numa_thread_idx = PerNodePlaced[node]++,
         .numa_total = PerNodeTotal[node] != 0 ? PerNodeTotal[node] : 1,
