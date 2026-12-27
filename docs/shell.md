@@ -647,6 +647,11 @@ argued reason in
 [`../tools/transcript_known.txt`](../tools/transcript_known.txt). **LOCAL** — it
 needs the oracle build.
 
+Upstream's `Network replica N: Shared memory.` is rewritten to mcfish's
+`Local memory.`, on the oracle's side alone. An accepted divergence drops its line
+from the diff, so it would also pass a replica only one engine printed. The case
+`numa_replicas.uci` asks for the lines over one to three nodes.
+
 A case holds stdin open for five seconds unless it declares `# hold <seconds>`,
 which both engines read as a comment: the root `currmove` line only prints past ten
 million nodes, so the case that reaches it needs about a minute and everything

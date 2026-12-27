@@ -896,6 +896,7 @@ do_upstream_transcript() {
 
     transcript_drive "$script" "$hold" "$declared" "$ROOT/$RESOURCES_DIR" "$ROOT/$BIN" "$dir/mc"
     transcript_drive "$script" "$hold" "$declared" "$(dirname "$oracle")" "$oracle" "$dir/up"
+    transcript_replica_words "$dir/up"
 
     # TWO BLANK SIDES COMPARE EQUAL, and that is a rig fault rather than an
     # agreement. Every way a side can fail blanks it to nothing -- an engine that
@@ -1048,6 +1049,16 @@ transcript_drive() {
     } | (cd "$workdir" && "$bin") > "$raw" 2>&1
   } || true
   transcript_normalize < "$raw" > "$out"
+}
+
+# Say upstream's net replicas in this engine's word. Upstream maps the net for every process
+# on the host and prints `Shared memory.`; each copy here is one process's own, which
+# upstream's own `Local memory.` names. Rewrite the oracle's side alone, never both: the
+# count of the lines, their order and `No allocation.` stay compared, and mcfish printing
+# `Shared memory.` is a difference. An entry in transcript_known.txt would drop the line on
+# one side and pass a replica that the other never printed.
+transcript_replica_words() {
+  sed -i -E 's/^(info string Network replica [0-9]+: )Shared memory\.$/\1Local memory./' "$1"
 }
 
 transcript_normalize() {

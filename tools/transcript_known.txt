@@ -26,23 +26,6 @@
 #= PERMANENT
 ^[<>] id name
 
-# The net replica line is now EMITTED on both sides, in the same place and once per
-# replica; only the BACKING WORD differs. Upstream maps the net system-wide and says
-# `Shared memory.`; mcfish holds a copy per node in ordinary process memory and says
-# `Local memory.`, which is one of upstream's own four strings and the true one here.
-# Claiming `Shared memory.` would match the byte by asserting something false about the
-# allocation.
-#
-# This entry used to accept ONLY upstream's side, because mcfish printed nothing at all
-# -- so its announcement block was a line shorter than every other Stockfish's, and the
-# ABSENCE was what the entry was hiding. Both sides are named now, and the pattern is
-# anchored to the two backing words, so a missing line on either side fails again.
-#
-# RETIRE by sharing the net between processes, after which the words match -- not by
-# widening this back to the whole line.
-#= EXPIRING
-^[<>] info string Network replica [0-9]+: (Local|Shared) memory\.$
-
 # After a REJECTED NumaPolicy, upstream still reports a per-node binding while mcfish
 # reports none, though both print the same rejection line and the same `Available
 # processors`. The difference is upstream's internal `customAffinity` flag, which
@@ -54,8 +37,7 @@
 #
 # ONE ENTRY PER SIDE, each pinning the thread count the case sets. A single
 # both-sides pattern would also swallow a real divergence -- mcfish saying `Using 3
-# threads` against upstream's `Using 2` would match it twice and read as accepted --
-# which is the same shape as the replica entry's own history above.
+# threads` against upstream's `Using 2` would match it twice and read as accepted.
 # RETIRE by deciding which side is right and matching it -- not by widening these.
 #= EXPIRING
 ^< info string Using 2 threads$

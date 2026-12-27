@@ -1,0 +1,8 @@
+setoption name NumaPolicy value 0-1:2-3
+go perft 1
+setoption name Threads value 4
+go perft 1
+setoption name NumaPolicy value 0-1:2-3:4-5
+go perft 1
+setoption name NumaPolicy value auto
+go perft 1
