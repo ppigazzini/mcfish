@@ -26,7 +26,7 @@
 
 // Name the default net (EvalFileDefaultName, evaluate.h), a build constant. A net
 // bump edits this one line.
-#define NETWORK_DEFAULT_EVAL_FILE_NAME "nn-c4ea7c94357a.nnue"
+#define NETWORK_DEFAULT_EVAL_FILE_NAME "nn-36f9fbc7c134.nnue"
 
 // Carry the outcome of network_verify. MESSAGE is heap-allocated and may be nullptr
 // when the allocation failed; release it with network_free_message.
