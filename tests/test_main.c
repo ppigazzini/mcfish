@@ -43,6 +43,7 @@
 #include "../src/platform/memory.h"
 #include "../src/platform/thread_pool.h"
 
+#include <pthread.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
@@ -2260,8 +2261,13 @@ static void test_numa_config_shape(void) {
 // running them concurrently at all.
 static void count_job(void *ctx) { atomic_fetch_add((atomic_int *) ctx, 1); }
 
+// Hold the thread each build ran on, by pool index.
+static pthread_t BuiltOn[4];
+
+static void note_thread(void *ctx) { *(pthread_t *) ctx = pthread_self(); }
+
 static bool count_build(void *ctx, size_t idx, Thread *thread) {
-    (void) idx;
+    BuiltOn[idx] = pthread_self();
     atomic_int *built = (atomic_int *) ctx;
     atomic_fetch_add(built, 1);
     thread_set_worker(thread, built);
@@ -2285,6 +2291,15 @@ static void test_thread_pool(void) {
     CHECK(thread_pool_set(&pool, 4, &builder, nullptr, nullptr), "spawn four threads");
     CHECK(thread_pool_num_threads(&pool) == 4, "pool reports four threads");
     CHECK(built == 4, "the builder ran once per thread, got %d", (int) built);
+
+    // The kernel places a page on the node of the thread that writes it first, so a
+    // worker built anywhere but on its own thread can land on a node it does not run on.
+    for (size_t i = 0; i < 4; ++i) {
+        pthread_t runs_on;
+        thread_pool_run_on_thread(&pool, i, note_thread, &runs_on);
+        thread_pool_wait_on_thread(&pool, i);
+        CHECK(pthread_equal(BuiltOn[i], runs_on), "worker %zu is built on its own thread", i);
+    }
 
     // Every thread must actually run a submitted job and be waitable, or a search would
     // start siblings that never search and wait on them forever.

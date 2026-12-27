@@ -23,23 +23,31 @@ void thread_pool_init(ThreadPool *pool) {
     atomic_bool_init(&pool->increase_depth, false);
 }
 
-// Bind one thread to its node from inside that thread, so the affinity is set before the
-// builder first-touches the Worker's pages.
+// Bind one thread to its node and build its Worker, both from inside that thread. The
+// kernel places a page on the node of the thread that writes it first, so a Worker built
+// from the thread that asked for the pool lands on that thread's node instead. Upstream's
+// Thread constructor runs the same two steps as one job (thread.cpp:69).
 typedef struct {
-    const NumaReplicationContext *numa_ctx;
+    const NumaReplicationContext *numa_ctx;  // null leaves the inherited affinity
     size_t node;
-} BindJob;
+    const ThreadBuilder *builder;
+    Thread *thread;
+    bool ok;
+} BuildJob;
 
-static void bind_job(void *ctx) {
-    const BindJob *job = (const BindJob *) ctx;
+static void bind_and_build_job(void *ctx) {
+    BuildJob *job = (BuildJob *) ctx;
     // END THE PROCESS on a refused binding, which is what upstream does
     // (numa.h:838-860: every failure arm of bind_current_thread_to_numa_node is a
     // std::exit(EXIT_FAILURE)). Treating it as advisory looks kinder and is not:
     // a NumaPolicy naming processors the machine does not have then leaves the
     // threads on their inherited affinity and the engine reports a binding it
     // never made, so the operator is told the opposite of what happened.
-    if (!numa_config_bind_current_thread(numa_context_config(job->numa_ctx), job->node))
+    if (job->numa_ctx != nullptr
+        && !numa_config_bind_current_thread(numa_context_config(job->numa_ctx), job->node))
         exit(EXIT_FAILURE);
+
+    job->ok = job->builder->build(job->builder->ctx, job->thread->idx, job->thread);
 }
 
 // Carry one shared-history insert to whichever thread runs it, so the same call works
@@ -119,13 +127,17 @@ bool thread_pool_set(ThreadPool *pool,
         }
         threads[built] = thread;
 
-        if (numa_ctx != nullptr && bind_nodes != nullptr) {
-            BindJob job = { numa_ctx, bind_nodes[built] };
-            thread_start_job(thread, bind_job, &job);
-            thread_wait_for_search_finished(thread);  // keep `job` alive until it is read
-        }
+        const bool bind = numa_ctx != nullptr && bind_nodes != nullptr;
+        BuildJob job = { .numa_ctx = bind ? numa_ctx : nullptr,
+                         .node = bind ? bind_nodes[built] : 0,
+                         .builder = builder,
+                         .thread = thread,
+                         .ok = false };
+        // One thread at a time: the builder counts the workers it has put on each node.
+        thread_start_job(thread, bind_and_build_job, &job);
+        thread_wait_for_search_finished(thread);
 
-        if (!builder->build(builder->ctx, built, thread)) {
+        if (!job.ok) {
             ++built;  // include this thread in the unwind: it is spawned and running
             break;
         }

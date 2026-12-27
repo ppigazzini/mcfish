@@ -102,8 +102,9 @@ Teardown order is a contract: **join the idle loop first**, so no thread can
 touch `worker` afterwards, and only then hand the attached block back to whoever
 built it.
 
-Binding happens *on the thread itself*, before its worker is built, so the
-worker's one allocation is first-touched on the node that will own it.
+Binding and building are one job *on the thread itself*, in that order, so the
+worker's one allocation is first-touched on the node that will own it. The unit
+suite holds the thread, which is what a single-node host can check.
 
 ## Shared vs per-worker state
 

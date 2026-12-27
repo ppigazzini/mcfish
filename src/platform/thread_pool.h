@@ -33,11 +33,11 @@ typedef enum {
     NUMA_POLICY_EXPLICIT = 2
 } NumaPolicyMode;
 
-// Attach the per-thread search payload. Called once per thread, on that thread's own NUMA
-// node when binding is in effect, so the Worker's pages are first-touched where they will
-// be read. Return false on allocation failure, leaving the thread's `worker` slot null --
-// the pool then unwinds every thread built so far, and calls `destroy` only on slots the
-// builder actually filled.
+// Attach the per-thread search payload. Called once per thread, ON that thread and after
+// it is bound, so the Worker's pages are first-touched where they will be read. Return
+// false on allocation failure, leaving the thread's `worker` slot null -- the pool then
+// unwinds every thread built so far, and calls `destroy` only on slots the builder
+// actually filled.
 typedef struct {
     void *ctx;
     bool (*build)(void *ctx, size_t idx, Thread *thread);

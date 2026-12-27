@@ -190,7 +190,7 @@ parses only in part, is refused and the caller keeps the previous topology,
 because installing a config with zero nodes makes `distribute_threads` and
 `suggests_binding_threads` divide by a node count of zero. And a binding the
 kernel REFUSES — a policy naming processors the machine does not have — ends the
-process with `EXIT_FAILURE`, in `thread_pool.c`'s `bind_job` and
+process with `EXIT_FAILURE`, in `thread_pool.c`'s `bind_and_build_job` and
 `numa_replication.c`'s `execute_on_node_entry`, because upstream's
 `bind_current_thread_to_numa_node` exits on every failure arm and an engine that
 reports a binding it never made tells the operator the opposite of what
