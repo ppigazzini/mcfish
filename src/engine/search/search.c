@@ -81,7 +81,14 @@ static atomic_bool *pool_increase_depth(void) {
 
 void search_stop(void) { WorkerSet.set_stop(WorkerSet.ctx, true); }
 
-bool search_set_threads(size_t count) { return WorkerSet.resize(WorkerSet.ctx, count); }
+// Forget the game with the old pool: upstream sizes the table again after every rebuild,
+// whatever the count, and sizing it clears it (Engine::resize_threads).
+bool search_set_threads(size_t count) {
+    if (!WorkerSet.resize(WorkerSet.ctx, count))
+        return false;
+    tt_clear();
+    return true;
+}
 bool search_set_numa_policy(const char *policy) {
     return WorkerSet.set_numa_policy(WorkerSet.ctx, policy);
 }

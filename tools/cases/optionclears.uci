@@ -1,0 +1,23 @@
+position startpos
+go depth 8
+position startpos moves e2e4
+go depth 8
+position startpos moves e2e4
+ucinewgame
+go depth 8
+position startpos moves e2e4
+setoption name Clear Hash
+go depth 8
+position startpos moves e2e4
+setoption name Threads value 1
+go depth 8
+position startpos moves e2e4
+setoption name Hash value 16
+go depth 8
+position startpos moves e2e4
+setoption name NumaPolicy value none
+go depth 8
+position startpos moves e2e4
+setoption name NumaPolicy value 999999
+go depth 8
+quit

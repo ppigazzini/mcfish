@@ -454,9 +454,10 @@ What differs is whether anything reads the value.
 `max(1024, 4 * hardware_concurrency)` because a narrower one is a different
 handshake, and the handshake is what a GUI configures against. The callback
 rebuilds the worker set rather than resizing it — a thread must be created on the
-NUMA node it will run on — which drops every history table, exactly as upstream's
-`ThreadPool::set` does. `NumaPolicy` chooses the topology that rebuild binds
-under, and re-applies the current thread count so the change takes effect at once.
+NUMA node it will run on — and clears the transposition table with it, so the next
+search starts from a new game, as after upstream's `Engine::resize_threads`.
+`NumaPolicy` chooses the topology that rebuild binds under, and re-applies the
+current thread count so the change takes effect at once.
 Golden: upstream `thread.cpp`, `numa.h`.
 
 Both callbacks report through the same two strings `go` itself prints (see

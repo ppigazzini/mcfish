@@ -58,6 +58,7 @@ accumulator-routes	src/engine/eval/nnue/nnue_accumulator.c	tests/test_main.c	nnu
 simd-scalar-equivalence	src/engine/eval/nnue/simd.h	tests/test_main.c	scalar reference
 hash-alloc-failure	src/engine/search/tt.c	tools/cases/hashfail.uci	Hash value 999999
 hash-newgame-clear	src/engine/search/tt.c	tools/cases/newgame.uci	ucinewgame
+options-that-forget-the-game	src/engine/search/search.c	tools/cases/optionclears.uci	setoption name Threads value 1
 net-swap-at-runtime	src/engine/eval/nnue/network.c	tools/cases/netswap.uci	EvalFile
 eval-command	src/engine/eval/evaluate.c	tools/cases/eval.uci	eval
 eval-transcript	src/engine/eval/evaluate.c	tools/cases/transcript/eval.uci	eval
