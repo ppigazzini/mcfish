@@ -275,6 +275,9 @@ the draft that did.
 bisected when the node count moves. **No `Co-authored-by`, no generated-by
 trailers, and do not `git push`** — commit locally and stop unless asked.
 
+[`commit-lint`](#buildsh-commit-lint) holds the form. Whether the claim is true and the
+evidence enough is for the author and the reader.
+
 Upstream's own convention does not apply here and should not be copied across: its
 `Bench:` / "No functional change" trailer and its SPRT blocks exist because that
 project decides functional changes on fishtest, which this port does not use. The
@@ -283,12 +286,13 @@ the next reader can re-run it.
 
 ## The gates
 
-Three steps decide prose rather than code, and all three are this page's subject.
+Four steps decide prose rather than code, and all four are this page's subject.
 
 | step | what it proves here | owned by |
 |---|---|---|
 | `docs-lint` | the mechanical half of documentation rot: links, named paths, a quoted signature, a symbol that no longer exists, and a step no page mentions | this page |
 | `cite-check` | that a cited commit SHA still names a commit a reader can REACH — ancestry, not existence | this page |
+| `commit-lint` | the form of each commit message: the subject, the width of the body, and no credit line | this page |
 | `shellcheck` | the gates themselves are sound shell, which is the language most of the claims on these pages are enforced in | [tooling-ci.md](tooling-ci.md) |
 
 ### `./build.sh docs-lint`
@@ -348,6 +352,27 @@ Three things it does not see, each of which will let a false claim through:
 **The limit to hold in mind**: a `src/…` path that exists only in Stockfish passes
 this gate while reading, in a mcfish page, as a claim about mcfish. The naming
 convention above is what keeps the two apart, and nothing mechanical enforces it.
+
+### `./build.sh commit-lint`
+
+[`../tools/commit_lint.py`](../tools/commit_lint.py) reads one message from the
+commit-msg hook, or every message from the commit that added the script on. It asks
+for a conventional type, a subject of 72 characters, a blank line, and a body with no
+line past 80 characters and no credit line. A line passes at any width when it holds
+a word too long for a line of its own, such as an address.
+
+`pre-commit install` sets up the hook. The hook lets a `fixup!` commit through and
+the gate does not: such a commit is folded into the one it names before a push.
+
+**A merge and a commit by a bot are not read.** Neither is written here.
+
+**A shallow clone narrows the run**, as it does `cite-check`: the gate reads the
+commits the clone holds. The workflow job `Commit messages` fetches the
+history, so it reads the whole push.
+
+**Every run tries the rules first**, each on a message that breaks it, and exits 2
+if one finds nothing. A gate over good messages alone would stay green with its
+rules gone.
 
 ### `./build.sh cite-check`
 

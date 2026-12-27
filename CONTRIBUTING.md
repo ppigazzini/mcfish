@@ -40,7 +40,7 @@ its sibling. Run it unpiped, or redirect and test `$?`.
   `./build.sh tsan-search` for the search itself. A race does not have to fire to
   be there.
 
-All twenty-one, in the order `parity` runs them. The first twelve are static — they
+All twenty-two, in the order `parity` runs them. The first thirteen are static — they
 read the tree rather than run the engine, so they fail in seconds:
 
 | Gate | Asserts |
@@ -52,6 +52,7 @@ read the tree rather than run the engine, so they fail in seconds:
 | `docs-lint` | no dead doc links, no named paths that do not exist |
 | `shellcheck` | every tracked `.sh` is clean at severity `style`, against a pinned shellcheck |
 | `cite-check` | every commit SHA the docs cite is reachable — an ancestor, a ref, or a sibling checkout |
+| `commit-lint` | every commit message since the rule got a gate keeps the form [writing.md](docs/writing.md) states |
 | `type-check` | each mistake [type-design.md](docs/type-design.md) says a compile error stops is still refused, and each legal form beside it still compiles |
 | `fixture-coverage` | the property list and the fixture sets agree, both directions |
 | `lane-coverage` | every `build.sh` step runs in a lane or is excused with a reason |

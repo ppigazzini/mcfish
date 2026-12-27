@@ -150,12 +150,13 @@ does not carry the step, are both findings.
 | `docs-lint` | [`../tools/docs_lint.sh`](../tools/docs_lint.sh) over every tracked `*.md` | dead internal links, named paths that do not exist, a quoted bench signature, a vanished symbol, and a `build.sh` step no page mentions — with two floored extractions, so a stale pattern fails at 2 instead of reporting OK over nothing. | [writing.md](writing.md) |
 | `type-check` | `tools/type_cases/*.c` compiled with `-fsyntax-only` and **`CFLAGS_COMMON` itself** | that every refusal type-design.md claims is still refused, and every legal form beside it still compiles. It is the gate on the `-Werror=` promotion list, not on the headers. | [type-design.md](type-design.md) |
 | `cite-check` | [`../tools/docs_cite.sh`](../tools/docs_cite.sh) over every backticked 7–12 digit hex token in a tracked `.md` | that a cited commit SHA still names a commit a reader can reach. **Ancestry, not existence**, in four tiers. | [writing.md](writing.md) |
+| `commit-lint` | [`../tools/commit_lint.py`](../tools/commit_lint.py) over the message of every commit since the rule got a gate | that a message keeps the form: a conventional type, a subject of 72 characters, a body wrapped at 80, and no credit line. It tries each rule on a wrong message first, and exits 2 if one finds nothing. | [writing.md](writing.md) |
 | `shellcheck` | [`../tools/shellcheck.sh`](../tools/shellcheck.sh) over every `.sh` the index tracks, at severity `style` | the defect classes shellcheck knows, in the language the gates themselves are written in. Held at **zero findings with no baseline** — a suppression is a `# shellcheck disable=` at the site with its reason beside it, because the findings here are cheap enough to fix that a register would be the only debt list that could never expire. The version is pinned in **two fields** (`tools/shellcheck.version`): the `shellcheck-py` package version and the binary version it ships, which are not the same number. Resolved through `uvx`, as `ruff` and `ty` already are; exits **127** when neither a matching binary nor `uvx` is reachable | this page |
 | `upstream-parity` | [`../tools/upstream/upstream_parity.sh`](../tools/upstream/upstream_parity.sh) | mcfish's bench against a pristine upstream build — see below | this page |
 | `golden-audit` | drives every `tools/cases/*.uci` script through a PRISTINE upstream build and diffs against the committed golden | that each golden is upstream's bytes rather than a photograph of mcfish. **LOCAL**. | [shell.md](shell.md) |
 | `fingerprint` | profiles both engines under callgrind on one tree and asserts each group in [`../tools/fingerprint_groups.tsv`](../tools/fingerprint_groups.tsv) is CALLED as often here as upstream, except the groups argued in [`../tools/fingerprint_known.txt`](../tools/fingerprint_known.txt) | the ALGORITHM, which every other differential is blind to. **LOCAL**, ~50x slow, not in `parity`. | [performance.md](performance.md) |
 | `upstream-transcript` | drives both engines over [`../tools/cases/transcript/`](../tools/cases/transcript) and diffs the whole output | the UCI surface against the ORACLE, which `golden` structurally cannot do. **LOCAL**. | [shell.md](shell.md) |
-| `parity` | the aggregate | the twenty-one gates listed below it — every gate that runs on a bare toolchain, but not the differentials (`upstream-parity`, `golden-audit`, `fingerprint`) and not the LOCAL lanes | this page |
+| `parity` | the aggregate | the twenty-two gates listed below it — every gate that runs on a bare toolchain, but not the differentials (`upstream-parity`, `golden-audit`, `fingerprint`) and not the LOCAL lanes | this page |
 | `net` / `net-fetch` | name the `.nnue` this build expects and report whether it is present; fetch it into `resources/` and **sha256-verify** it | nothing — one reports and one fetches. The split is what keeps `build` off the network. | [engine-eval.md](engine-eval.md) |
 | `simd-scalar` | rebuilds with `MCFISH_SIMD_SCALAR` — every vector type and intrinsic compiled out — and re-asserts the anchor | that `simd.h`'s two implementations are value-identical. In `parity`. | [engine-eval.md](engine-eval.md) |
 | `lane-coverage` | every step `build.sh` dispatches must appear in a workflow, in `parity`, or in an excused list with a reason | that **a lane in no gate is not a lane** — a rule that was enforced by somebody remembering it until four differentials quietly stopped being lanes, `upstream-parity` (the finish line) among them. The excused list is the hole, so it expires in its own direction: a step excused that *does* run is reported as a stale excuse. In `parity` | this page |
@@ -254,9 +255,9 @@ different tree, the scalar build benches a different total, and the gate reddens
 35s. The rule generalises to any mutant aimed at an evaluation: **perturb the value,
 do not remove the bound.**
 
-`parity` runs, in this order: `build`, `zone-check`, `fmt`, `docs-lint`, `shellcheck`,
-`cite-check`, `type-check`, `fixture-coverage`, `lane-coverage`, `golden-coverage`,
-`tools-smoke`, `test`,
+`parity` runs, in this order: `build`, `zone-check`, `engine-standalone`, `fmt`,
+`docs-lint`, `shellcheck`, `cite-check`, `commit-lint`, `type-check`,
+`fixture-coverage`, `lane-coverage`, `golden-coverage`, `tools-smoke`, `test`,
 `signature`, `speedtest-check`, `simd-scalar`, `perft`, `golden`, `tb`, `malformed`,
 `attribution`.
 
@@ -502,7 +503,7 @@ a bug in the workflow file.
 
 ### `mcfish_parity.yml` — the blocking lane
 
-Runs on a push to `main`, on every PR and on dispatch, with eight jobs:
+Runs on a push to `main`, on every PR and on dispatch, with nine jobs:
 
 - **`fmt`** — split out and run first because it is the cheapest signal. It
   duplicates the `fmt` inside `parity` on purpose: whitespace drift caught in a
@@ -512,6 +513,8 @@ Runs on a push to `main`, on every PR and on dispatch, with eight jobs:
   `find_clang_format` in `build.sh` holds the local run to that major too: it
   resolves the versioned binary first and the bare name only after it, so a bump
   edits both in one commit.
+- **`commits`** — `./build.sh commit-lint` over a clone with the history. The run inside
+  `parity` reads the last commit alone, which is all its shallow clone holds.
 - **`zizmor`** — the workflows audited like the code: `uvx zizmor==1.33.1
   .github/`, with the job token for its online audits. It reads the lockfile and
   takes a tag it locks as pinned. Every checkout sets `persist-credentials: false`

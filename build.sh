@@ -3481,6 +3481,14 @@ do_cite_check() {
   bash tools/docs_cite.sh
 }
 
+# --- commit-lint: a message keeps the form docs/writing.md states ------------------
+#
+# The commit-msg hook reads a message before the commit exists; this reads those a clone
+# without the hook let through, from the commit that added the gate on.
+do_commit_lint() {
+  python3 tools/commit_lint.py
+}
+
 # --- shellcheck: read the language the gates are written in -----------------------
 #
 # Over three thousand lines of bash here decide every claim this tree makes, and
@@ -3909,6 +3917,7 @@ do_parity() {
   do_docs_lint
   do_shellcheck || { [[ $? -eq 127 ]] && skipped+=(shellcheck) || return 1; }
   do_cite_check
+  do_commit_lint
   do_type_check
   do_fixture_coverage
   do_lane_coverage
@@ -4004,6 +4013,7 @@ usage: ./build.sh <step> [args]
   docs-lint          check docs for dead links and stale paths
   shellcheck         lint every .sh in the tree (pinned shellcheck, severity style)
   cite-check         every commit SHA the docs cite still resolves (needs a full clone)
+  commit-lint        every commit message since the rule got a gate keeps its form
   attribution        the AUTHORS copy is still upstream's at the pin, verbatim
   attribution-update re-derive AUTHORS from the golden at the pin
   type-check         compile docs/type-design.md's claims: each mistake still refused
@@ -4081,6 +4091,7 @@ case "${1:-build}" in
   upstream-parity)  shift; do_upstream_parity "$@" ;;
   shellcheck)       do_shellcheck ;;
   cite-check)       do_cite_check ;;
+  commit-lint)      do_commit_lint ;;
   attribution)      do_attribution ;;
   attribution-update) do_attribution_update ;;
   type-check)       do_type_check ;;
