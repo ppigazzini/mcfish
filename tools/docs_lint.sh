@@ -328,9 +328,12 @@ mapfile -t CITED_STEPS < <(
   { cat "${DOCS[@]}"; git ls-files 'tools/*.sh' 'tools/**/*.sh' '.github/workflows/*.yml' | xargs cat 2>/dev/null; } \
     | grep -oE '[`"]\./build\.sh [a-z][a-z0-9-]*' | awk '{print $2}' | sort -u
 )
+# Read the list from a here-string, not a pipe: `grep -q` stops at its match, and under
+# `pipefail` a `printf` cut off mid-list turns that match into a miss.
+step_list=$(printf '%s\n' "${STEPS[@]}")
 for step in "${CITED_STEPS[@]}"; do
   [[ -z $step ]] && continue
-  printf '%s\n' "${STEPS[@]}" | grep -qxF -- "$step" \
+  grep -qxF -- "$step" <<< "$step_list" \
     || fail "a shipped file says './build.sh $step', which is not a step build.sh dispatches"
 done
 

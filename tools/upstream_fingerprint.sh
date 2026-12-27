@@ -127,7 +127,7 @@ done < <(printf '%s\n' "$out" | sed -n 's/^\([A-Za-z_][A-Za-z0-9_ ]*[A-Za-z0-9_]
 # A listed group that now reads EXACT is hiding nothing. Say so rather than accept it
 # silently: an entry that outlives its cause turns the gate into decoration.
 for g in ${known+"${known[@]}"}; do
-  if printf '%s\n' "$out" | grep -qE "^$g +.*EXACT"; then
+  if grep -qE "^$g +.*EXACT" <<< "$out"; then
     printf '  RETIRABLE %s now reads EXACT -- delete its entry\n' "$g"
   fi
 done

@@ -3378,7 +3378,7 @@ do_type_check() {
     # already records. Reporting it as a defect would make the gate red on a
     # toolchain the tree supports.
     need=$(sed -n 's|^// REQUIRES: *||p' "$f")
-    if [[ -n $need ]] && ! printf '%s\n' "${ENUM_FLAGS[@]}" | grep -qx -- "$need"; then
+    if [[ -n $need ]] && ! grep -qx -- "$need" <<< "$(printf '%s\n' "${ENUM_FLAGS[@]}")"; then
       printf '  \033[36mnarrowed\033[0m  %-32s needs %s, which this compiler lacks\n' "$base" "$need"
       narrowed=$((narrowed + 1))
       continue
