@@ -25,7 +25,8 @@ repos:
         # inputs, and .nnue is data.
         exclude: '\.(golden|fens|table|epd|nnue)$'
       - id: trailing-whitespace
-        exclude: '\.(golden|fens|table|epd|nnue)$'
+        # A .uci case may hold trailing blanks on purpose.
+        exclude: '\.(golden|fens|table|epd|nnue|uci)$'
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.6
     hooks:

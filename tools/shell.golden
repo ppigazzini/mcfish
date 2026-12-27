@@ -17,4 +17,6 @@ or read the corresponding README.md and Copying.txt files distributed along with
 
 Unknown command: 'frobnicate with several words'. Type help for more information.
 Unknown command: '   indented typo here'. Type help for more information.
+info string NumaPolicy: invalid value 'a  b', keeping previous config.
+info string NumaPolicy: invalid value 'c   d', keeping previous config.
 exit=0

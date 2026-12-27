@@ -203,8 +203,8 @@ OptionSetResult options_set(OptionsMap *map, const char *name, const char *value
 // ---------------------------------------------------------------------------
 
 // Append TOKEN to FIELD, separated from any existing content by one space, so
-// that a multi-word name or value is re-joined with single-space canonical
-// spacing regardless of the whitespace the GUI sent.
+// that a multi-word name is re-joined with single-space canonical spacing
+// regardless of the whitespace the GUI sent.
 static void append_token(char *field, size_t cap, const char *token, size_t token_len) {
     size_t n = strlen(field);
     if (n && n + 1 < cap)
@@ -220,7 +220,6 @@ OptionSetResult options_setoption(OptionsMap *map, const char *args, char *name_
     char value[OPTION_VALUE_MAX] = { 0 };
 
     const char *p = args;
-    bool in_value = false;
     bool first = true;
 
     while (*p) {
@@ -239,14 +238,17 @@ OptionSetResult options_setoption(OptionsMap *map, const char *args, char *name_
             first = false;
             continue;
         }
-        if (!in_value && len == 5 && memcmp(start, "value", 5) == 0) {
-            in_value = true;
-            continue;
+        if (len == 5 && memcmp(start, "value", 5) == 0) {
+            // The value is the rest of the line. Its inner spaces are kept, a path may
+            // hold several, and the blanks around it are not.
+            p += strspn(p, " \t\r\n");
+            size_t value_len = strlen(p);
+            while (value_len != 0 && strchr(" \t\r\n", p[value_len - 1]) != nullptr)
+                --value_len;
+            append_token(value, sizeof value, p, value_len);
+            break;
         }
-        if (in_value)
-            append_token(value, sizeof value, start, len);
-        else
-            append_token(name, sizeof name, start, len);
+        append_token(name, sizeof name, start, len);
     }
 
     if (name_out)

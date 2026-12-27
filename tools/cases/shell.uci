@@ -4,4 +4,6 @@ frobnicate with several words
    indented typo here
 
 # a comment is not a command, and answers nothing
+setoption name NumaPolicy value a  b 	
+setoption   name   NumaPolicy   value   c   d
 quit
