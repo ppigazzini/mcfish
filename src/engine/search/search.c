@@ -242,7 +242,7 @@ static bool root_move_extract_ponder_from_tt(RootMove *rm, Position *pos) {
         // Legality is checked against the CHILD, as upstream does (search.cpp:2392): a
         // 16-bit key fragment collides, so a stored move can belong to an unrelated
         // position entirely, and pos_legal is total over any move word.
-        if (probe.found && probe.data.move != MOVE_NONE && pos_legal(pos, probe.data.move))
+        if (probe.data.move != MOVE_NONE && pos_legal(pos, probe.data.move))
             (void) root_pv_push(&rm->pv, probe.data.move);
     }
 
