@@ -19,7 +19,7 @@ enum { SEARCH_THREADS_MAX = 1024 };
 static ThreadPool Pool;
 static bool PoolReady = false;
 
-static NumaReplicationContext Numa;
+static NumaConfig Numa;
 static bool NumaReady = false;
 static NumaPolicyMode Policy = NUMA_POLICY_AUTO;
 
@@ -48,25 +48,23 @@ static size_t WorkerCount = 0;
 static void numa_ensure(void) {
     if (NumaReady)
         return;
-    NumaConfig cfg;
-    numa_config_init(&cfg);
-    numa_context_init(&Numa, &cfg);
+    numa_config_init(&Numa);
     // Read the real topology once. `auto` still refuses to bind a single thread, so this
     // does not make a one-thread run touch an affinity mask.
-    numa_context_set_system(&Numa);
+    numa_set_system(&Numa);
     NumaReady = true;
 }
 
-// Render the topology the pool binds under, for `Available processors`. The context
+// Render the topology the pool binds under, for `Available processors`. The topology
 // is this module's, so the reporter has to come from here.
 char *worker_pool_numa_config_string(void) {
     numa_ensure();
-    return numa_config_to_string(numa_context_config(&Numa));
+    return numa_config_to_string(&Numa);
 }
 
 size_t worker_pool_numa_node_count(void) {
     numa_ensure();
-    return numa_config_num_nodes(numa_context_config(&Numa));
+    return numa_config_num_nodes(&Numa);
 }
 
 static ThreadPool *pool_handle(void) {
@@ -273,7 +271,7 @@ static bool pool_resize_impl(void *ctx, size_t count) {
         do_bind = false;
         break;
     case NUMA_POLICY_AUTO :
-        do_bind = numa_suggests_binding_threads(&Numa, count);
+        do_bind = numa_config_suggests_binding_threads(&Numa, count);
         break;
     default :
         do_bind = true;
@@ -281,7 +279,7 @@ static bool pool_resize_impl(void *ctx, size_t count) {
     }
 
     BoundInEffect = do_bind;
-    NetPerNode = do_bind && numa_config_requires_replication(numa_context_config(&Numa));
+    NetPerNode = do_bind && numa_config_requires_replication(&Numa);
     if (do_bind)
         (void) numa_distribute_threads_among_nodes(&Numa, count, NodeOfThread);
     for (size_t i = 0; i < count; ++i) {
@@ -335,7 +333,7 @@ static void pool_shutdown_impl(void *ctx) {
     }
     hook_clear_histories(nullptr);
     if (NumaReady) {
-        numa_context_destroy(&Numa);
+        numa_config_destroy(&Numa);
         NumaReady = false;
     }
 }
@@ -387,22 +385,22 @@ static bool pool_numa_policy_impl(void *ctx, const char *policy) {
     numa_ensure();
 
     if (policy == nullptr || strcmp(policy, "auto") == 0) {
-        numa_context_set_system(&Numa);
+        numa_set_system(&Numa);
         Policy = NUMA_POLICY_AUTO;
         return true;
     }
     if (strcmp(policy, "none") == 0) {
-        numa_context_set_none(&Numa);
+        numa_set_none(&Numa);
         Policy = NUMA_POLICY_NONE;
         return true;
     }
     if (strcmp(policy, "system") == 0) {
-        numa_context_set_system(&Numa);
+        numa_set_system(&Numa);
         Policy = NUMA_POLICY_EXPLICIT;
         return true;
     }
     if (strcmp(policy, "hardware") == 0) {
-        numa_context_set_hardware(&Numa);
+        numa_set_hardware(&Numa);
         Policy = NUMA_POLICY_EXPLICIT;
         return true;
     }
@@ -410,7 +408,7 @@ static bool pool_numa_policy_impl(void *ctx, const char *policy) {
     // Anything else is an explicit topology, which always binds (upstream numa.h:768).
     // A string naming no node at all is REFUSED rather than degraded: a config with zero
     // nodes makes every distribution and binding decision divide by zero.
-    if (!numa_context_set_from_string(&Numa, policy, strlen(policy)))
+    if (!numa_set_from_string(&Numa, policy, strlen(policy)))
         return false;
     Policy = NUMA_POLICY_EXPLICIT;
     return true;
@@ -424,7 +422,7 @@ char *worker_pool_thread_binding_string(void) {
         return nullptr;
 
     numa_ensure();
-    const NumaConfig *const cfg = numa_context_config(&Numa);
+    const NumaConfig *const cfg = &Numa;
     const size_t nodes = numa_config_num_nodes(cfg);
     if (nodes == 0)
         return nullptr;

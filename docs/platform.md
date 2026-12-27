@@ -25,7 +25,7 @@ Every module is in the build.
 | [`thread.c`](../src/platform/thread.c) | **yes** | **yes** | one OS thread and its idle-loop handshake |
 | [`thread_pool.c`](../src/platform/thread_pool.c) | **yes** | **yes** | the Lazy-SMP worker pool, the shared stop flag, the NUMA binding plan |
 | [`numa.c`](../src/platform/numa.c) | **yes** | **yes** | the NUMA topology model: `NumaConfig`, `from_system`, the L3-aware partition |
-| [`numa_replication.c`](../src/platform/numa_replication.c) | **yes** | **yes** | the `NumaReplicationContext` registry: `numa_context_init`, `numa_context_attach`, `numa_context_detach`, `numa_context_set_config`, plus `numa_execute_on_node` and `numa_distribute_threads_among_nodes` |
+| [`numa_policy.c`](../src/platform/numa_policy.c) | **yes** | **yes** | the policy switches (`numa_set_system` and its siblings), plus `numa_execute_on_node` and `numa_distribute_threads_among_nodes` |
 | [`worker_pool.c`](../src/platform/worker_pool.c) | **yes** | **yes** | constructs the pool; `Threads` above 1 runs that many workers over one root |
 | [`tablebase.c`](../src/platform/tablebase.c) | **yes** | **yes** | the Syzygy facade the engine and shell call |
 | [`syzygy/`](../src/platform/syzygy) | **yes** | **yes** | the prober: `tables.c`, `encode.c`, `decode.c`, `registry.c`, `wdl.c`, `probe.c` |
@@ -171,14 +171,11 @@ reverse cpu→node index. The invariant: **a CPU belongs to at most one node**, 
 CPU, because a topology where one CPU appears twice makes every thread-distribution
 answer arbitrary.
 
-A `NumaReplicationContext`, implemented whole in
-[`numa_replication.c`](../src/platform/numa_replication.c) (a separate
-translation unit from `numa.c`, which owns the topology model only), holds one
-config and a registry of replicated objects. **Replacing the config notifies
-every registered object to re-replicate**, and that notification is the whole
-point of the registry; skipping it is how a `NumaPolicy` change becomes a silent
-no-op. Nothing calls `numa_context_attach`: the copies of the net belong to the pool,
-which every policy change rebuilds. See [multithreading.md](multithreading.md).
+One `NumaConfig` is live, owned by `worker_pool.c`, and the switches in
+[`numa_policy.c`](../src/platform/numa_policy.c) replace it whole. Everything that
+follows the nodes, the threads, the history banks and the copies of the net, belongs
+to the pool, which every policy change rebuilds. See
+[multithreading.md](multithreading.md).
 
 The topology is read from `/sys` rather than by linking libnuma, so the build keeps
 its no-dependencies property. It fails soft everywhere: no `/sys`, no nodes or a
@@ -189,7 +186,7 @@ because installing a config with zero nodes makes `distribute_threads` and
 `suggests_binding_threads` divide by a node count of zero. And a binding the
 kernel REFUSES — a policy naming processors the machine does not have — ends the
 process with `EXIT_FAILURE`, in `thread_pool.c`'s `bind_and_build_job` and
-`numa_replication.c`'s `execute_on_node_entry`, because upstream's
+`numa_policy.c`'s `execute_on_node_entry`, because upstream's
 `bind_current_thread_to_numa_node` exits on every failure arm and an engine that
 reports a binding it never made tells the operator the opposite of what
 happened.

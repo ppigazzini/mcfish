@@ -54,7 +54,7 @@ returns immediately too.
 | [`thread.c`](../src/platform/thread.c) | one OS thread and its idle-loop handshake |
 | [`thread_pool.c`](../src/platform/thread_pool.c) | the worker pool, the shared stop flag, the NUMA binding plan |
 | [`numa.c`](../src/platform/numa.c) | the topology model and thread distribution |
-| [`numa_replication.c`](../src/platform/numa_replication.c) | the `NumaReplicationContext`: the config it installs, the replication registry, and `numa_execute_on_node` |
+| [`numa_policy.c`](../src/platform/numa_policy.c) | the policy switches that replace the live topology, and `numa_execute_on_node` |
 | [`memory.c`](../src/platform/memory.c) | large-page aligned allocation and the page-allocator seam |
 | [`../src/engine/state/`](../src/engine/state) | the per-worker `SearchWorker` block and its construction |
 | [`worker_pool.c`](../src/platform/worker_pool.c) | the worker set, the shared banks, the counter sums |
@@ -292,7 +292,7 @@ For the record, in the order the dependencies forced:
 3. The pool's `stop` / `increase_depth` made the only copies.
 4. The node sum, the thread vote and `best_move_changes` routed through
    `pool_source.h`, which answers with thread 0's own values at `Threads 1`.
-5. `NumaPolicy` dispatched to `numa_context_set_system` / `_hardware` / `_none` /
+5. `NumaPolicy` dispatched to `numa_set_system` / `_hardware` / `_none` /
    `_from_string`, and refused rather than degraded when it names no node.
 
 `-lpthread` was already on every link line.

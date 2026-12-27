@@ -10,7 +10,7 @@ src/benchmark.cpp	src/shell/benchmark.c,src/shell/benchmark.h,src/shell/bench_po
 src/benchmark.h	src/shell/benchmark.h
 src/bitboard.cpp	src/engine/board/fen.c
 src/bitboard.h	src/engine/board/bitboard.h
-src/engine.cpp	src/shell/engine_options.c,src/platform/numa.h,src/shell/engine.c,src/platform/numa.c,src/shell/syzygy_option.h,src/engine/eval/evaluate.c,src/engine/search/search.c,src/engine/search/search_emit.h,src/platform/numa_replication.c,src/shell/engine.h,src/shell/engine_nnue.h,src/shell/engine_options.h,src/shell/syzygy_option.c,src/platform/worker_pool.c,src/shell/engine_nnue.c
+src/engine.cpp	src/shell/engine_options.c,src/platform/numa.h,src/shell/engine.c,src/platform/numa.c,src/shell/syzygy_option.h,src/engine/eval/evaluate.c,src/engine/search/search.c,src/engine/search/search_emit.h,src/platform/numa_policy.c,src/shell/engine.h,src/shell/engine_nnue.h,src/shell/engine_options.h,src/shell/syzygy_option.c,src/platform/worker_pool.c,src/shell/engine_nnue.c
 src/engine.h	src/shell/engine.h
 src/evaluate.cpp	src/engine/eval/evaluate.c,src/engine/eval/evaluate.h
 src/evaluate.h	src/engine/eval/evaluate.h
@@ -46,7 +46,7 @@ src/nnue/nnue_misc.cpp	src/engine/eval/evaluate.c
 src/nnue/nnue_misc.h	src/engine/eval/evaluate.h
 src/nnue/nnz_helper.h	src/engine/eval/nnue/simd.h
 src/nnue/simd.h	src/engine/eval/nnue/simd.h
-src/numa.h	src/platform/numa.c,src/platform/numa.h,tests/test_main.c,src/platform/numa_replication.c,src/platform/thread_pool.h,src/platform/thread_pool.c,src/platform/worker_pool.c
+src/numa.h	src/platform/numa.c,src/platform/numa.h,tests/test_main.c,src/platform/numa_policy.c,src/platform/thread_pool.h,src/platform/thread_pool.c,src/platform/worker_pool.c
 src/perft.h	src/engine/board/movegen.h
 src/position.cpp	src/engine/board/position.c,src/engine/board/position.h,src/engine/board/legality.c,src/engine/board/repetition.h,src/engine/board/fen.c,src/engine/board/legality.h,src/engine/board/threats.c,src/engine/board/zobrist.c,src/engine/search/search_common.h,tests/test_main.c,src/engine/board/fen.h,src/engine/board/threats.h,src/engine/board/zobrist.h,src/engine/search/movepick.h,src/engine/search/search_common.c,src/shell/engine.c,src/shell/uci.c,src/engine/board/repetition.c,src/engine/board/position_types.h
 src/position.h	src/engine/board/position.c,src/engine/board/position.h,src/engine/board/movegen.c,src/engine/board/position_types.h

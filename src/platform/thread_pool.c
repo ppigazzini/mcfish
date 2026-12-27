@@ -28,7 +28,7 @@ void thread_pool_init(ThreadPool *pool) {
 // from the thread that asked for the pool lands on that thread's node instead. Upstream's
 // Thread constructor runs the same two steps as one job (thread.cpp:69).
 typedef struct {
-    const NumaReplicationContext *numa_ctx;  // null leaves the inherited affinity
+    const NumaConfig *numa;  // null leaves the inherited affinity
     size_t node;
     const ThreadBuilder *builder;
     Thread *thread;
@@ -43,8 +43,7 @@ static void bind_and_build_job(void *ctx) {
     // a NumaPolicy naming processors the machine does not have then leaves the
     // threads on their inherited affinity and the engine reports a binding it
     // never made, so the operator is told the opposite of what happened.
-    if (job->numa_ctx != nullptr
-        && !numa_config_bind_current_thread(numa_context_config(job->numa_ctx), job->node))
+    if (job->numa != nullptr && !numa_config_bind_current_thread(job->numa, job->node))
         exit(EXIT_FAILURE);
 
     job->ok = job->builder->build(job->builder->ctx, job->thread->idx, job->thread);
@@ -99,7 +98,7 @@ void thread_pool_clear(ThreadPool *pool) {
 bool thread_pool_set(ThreadPool *pool,
                      size_t count,
                      const ThreadBuilder *builder,
-                     const NumaReplicationContext *numa_ctx,
+                     const NumaConfig *numa,
                      const size_t *bind_nodes) {
     thread_pool_clear(pool);
     pool->builder = *builder;
@@ -127,8 +126,8 @@ bool thread_pool_set(ThreadPool *pool,
         }
         threads[built] = thread;
 
-        const bool bind = numa_ctx != nullptr && bind_nodes != nullptr;
-        BuildJob job = { .numa_ctx = bind ? numa_ctx : nullptr,
+        const bool bind = numa != nullptr && bind_nodes != nullptr;
+        BuildJob job = { .numa = bind ? numa : nullptr,
                          .node = bind ? bind_nodes[built] : 0,
                          .builder = builder,
                          .thread = thread,
@@ -194,7 +193,7 @@ void thread_pool_set_increase_depth(ThreadPool *pool, bool value) {
 }
 
 bool thread_pool_reconfigure(ThreadPool *pool,
-                             const NumaReplicationContext *numa_ctx,
+                             const NumaConfig *numa,
                              size_t requested,
                              NumaPolicyMode policy,
                              const ThreadBuilder *builder,
@@ -213,7 +212,7 @@ bool thread_pool_reconfigure(ThreadPool *pool,
         do_bind = false;
         break;
     case NUMA_POLICY_AUTO :
-        do_bind = numa_suggests_binding_threads(numa_ctx, requested);
+        do_bind = numa_config_suggests_binding_threads(numa, requested);
         break;
     default :
         do_bind = true;
@@ -225,9 +224,9 @@ bool thread_pool_reconfigure(ThreadPool *pool,
         return false;
 
     if (do_bind)
-        (void) numa_distribute_threads_among_nodes(numa_ctx, requested, bound_nodes);
+        (void) numa_distribute_threads_among_nodes(numa, requested, bound_nodes);
 
-    const size_t ctx_nodes = numa_context_node_count(numa_ctx);
+    const size_t ctx_nodes = numa_config_num_nodes(numa);
     const size_t node_count = ctx_nodes > 1 ? ctx_nodes : 1;
 
     size_t *threads_per_node = calloc(node_count, sizeof *threads_per_node);
@@ -261,7 +260,7 @@ bool thread_pool_reconfigure(ThreadPool *pool,
         // precisely the cost per-node banks exist to avoid. Upstream routes the same
         // insert through execute_on_numa_node (thread.cpp:208).
         if (do_bind)
-            numa_execute_on_node(numa_ctx, node, insert_history_job, &job);
+            numa_execute_on_node(numa, node, insert_history_job, &job);
         else
             insert_history_job(&job);
 
@@ -275,7 +274,7 @@ bool thread_pool_reconfigure(ThreadPool *pool,
     free(threads_per_node);
 
     const bool ok =
-      thread_pool_set(pool, requested, builder, numa_ctx, do_bind ? bound_nodes : nullptr);
+      thread_pool_set(pool, requested, builder, numa, do_bind ? bound_nodes : nullptr);
     free(bound_nodes);
     if (!ok)
         return false;
