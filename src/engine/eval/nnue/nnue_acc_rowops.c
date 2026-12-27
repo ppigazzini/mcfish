@@ -5,6 +5,7 @@
 #include <assert.h>
 
 #include "nnue_architecture.h"
+#include "nnue_feature.h"
 #include "simd.h"
 
 // Set the lane count for the feature-transformer weight-row add/sub tile, matching
@@ -53,19 +54,38 @@ static inline RowVecU16 load_row(const int8_t *w) {
     return row_i16_as_u16(row_i8_to_i16(row_i8_load(w)));
 }
 
+// Resolve the address of each row before the tile walk, which visits every row once per
+// tile: upstream 3c56285fa lists addresses for the same reason. The four tiles of the
+// 512-bit tiers save less than the list costs, so there the walk computes them.
+enum { ROWS_RESOLVED = ROW_TILE_WIDTH <= 128 };
+
+static inline void
+resolve_rows(const int8_t **at, const uint32_t *rows, size_t row_count, const int8_t *weights) {
+    for (size_t r = 0; ROWS_RESOLVED && r < row_count; r++)
+        at[r] = weights + (size_t) rows[r] * NNUE_HALF_DIMENSIONS;
+}
+
+static inline const int8_t *
+row_at(const int8_t *const *at, const uint32_t *rows, size_t r, const int8_t *weights) {
+    return ROWS_RESOLVED ? at[r] : weights + (size_t) rows[r] * NNUE_HALF_DIMENSIONS;
+}
+
 static void acc_rows_i8(
   bool add, int16_t *target, const uint32_t *rows, size_t row_count, const int8_t *weights) {
+    const int8_t *at[NNUE_THREAT_INDEX_CAPACITY];
+    resolve_rows(at, rows, row_count, weights);
+
     for (size_t d = 0; d < NNUE_HALF_DIMENSIONS; d += ROW_TILE_WIDTH) {
         RowVecU16 acc = row_load((const uint16_t *) (target + d));
         for (size_t r = 0; r < row_count; r++) {
-            const RowVecU16 w = load_row(weights + (size_t) rows[r] * NNUE_HALF_DIMENSIONS + d);
+            const RowVecU16 w = load_row(row_at(at, rows, r, weights) + d);
             acc = add ? row_add(acc, w) : row_sub(acc, w);
         }
         row_store((uint16_t *) (target + d), acc);
     }
 }
 
-// Apply removed and added in ONE tile sweep -- upstream's apply_combined shape: hold the tile
+// Apply removed and added in ONE tile sweep, as upstream's update_accumulator does: hold the tile
 // in a register, subtract every removed row and add every added row into it, then store the
 // refreshed tile to BOTH cache_dest (in place) and state_dest before moving on, so the value
 // reaches the ply's state slot as a register store rather than a trailing 2KB memcpy.
@@ -77,12 +97,17 @@ void nnue_acc_apply_delta_dual(int16_t *cache_dest,
                                const uint32_t *added,
                                size_t added_len,
                                const int8_t *weights) {
+    const int8_t *removed_at[NNUE_PSQ_INDEX_CAPACITY];
+    const int8_t *added_at[NNUE_PSQ_INDEX_CAPACITY];
+    resolve_rows(removed_at, removed, removed_len, weights);
+    resolve_rows(added_at, added, added_len, weights);
+
     for (size_t d = 0; d < NNUE_HALF_DIMENSIONS; d += ROW_TILE_WIDTH) {
         RowVecU16 acc = row_load((const uint16_t *) (cache_dest + d));
         for (size_t r = 0; r < removed_len; r++)
-            acc = row_sub(acc, load_row(weights + (size_t) removed[r] * NNUE_HALF_DIMENSIONS + d));
+            acc = row_sub(acc, load_row(row_at(removed_at, removed, r, weights) + d));
         for (size_t r = 0; r < added_len; r++)
-            acc = row_add(acc, load_row(weights + (size_t) added[r] * NNUE_HALF_DIMENSIONS + d));
+            acc = row_add(acc, load_row(row_at(added_at, added, r, weights) + d));
         row_store((uint16_t *) (cache_dest + d), acc);
         row_store((uint16_t *) (state_dest + d), acc);
     }
@@ -102,15 +127,22 @@ void nnue_acc_apply_hybrid_delta(int16_t *target,
                                  size_t thr_added_len,
                                  const int8_t *psq_weights,
                                  const int8_t *thr_weights) {
+    const int8_t *new_removed_at[NNUE_PSQ_INDEX_CAPACITY];
+    const int8_t *new_added_at[NNUE_PSQ_INDEX_CAPACITY];
+    const int8_t *thr_removed_at[NNUE_THREAT_INDEX_CAPACITY];
+    const int8_t *thr_added_at[NNUE_THREAT_INDEX_CAPACITY];
+    resolve_rows(new_removed_at, new_removed, new_removed_len, psq_weights);
+    resolve_rows(new_added_at, new_added, new_added_len, psq_weights);
+    resolve_rows(thr_removed_at, thr_removed, thr_removed_len, thr_weights);
+    resolve_rows(thr_added_at, thr_added, thr_added_len, thr_weights);
+
     for (size_t d = 0; d < NNUE_HALF_DIMENSIONS; d += ROW_TILE_WIDTH) {
         RowVecU16 acc = row_load((const uint16_t *) (new_entry + d));
         for (size_t i = 0; i < new_removed_len; i++) {
-            acc = row_sub(
-              acc, load_row(psq_weights + (size_t) new_removed[i] * NNUE_HALF_DIMENSIONS + d));
+            acc = row_sub(acc, load_row(row_at(new_removed_at, new_removed, i, psq_weights) + d));
         }
         for (size_t i = 0; i < new_added_len; i++) {
-            acc = row_add(acc,
-                          load_row(psq_weights + (size_t) new_added[i] * NNUE_HALF_DIMENSIONS + d));
+            acc = row_add(acc, load_row(row_at(new_added_at, new_added, i, psq_weights) + d));
         }
         // The destination king's cache entry now describes the live board: store it
         // before the tile picks up terms that belong to this ply alone.
@@ -124,12 +156,10 @@ void nnue_acc_apply_hybrid_delta(int16_t *target,
         acc = row_sub(acc, row_load((const uint16_t *) (old_entry + d)));
 
         for (size_t i = 0; i < thr_removed_len; i++) {
-            acc = row_sub(
-              acc, load_row(thr_weights + (size_t) thr_removed[i] * NNUE_HALF_DIMENSIONS + d));
+            acc = row_sub(acc, load_row(row_at(thr_removed_at, thr_removed, i, thr_weights) + d));
         }
         for (size_t i = 0; i < thr_added_len; i++) {
-            acc = row_add(acc,
-                          load_row(thr_weights + (size_t) thr_added[i] * NNUE_HALF_DIMENSIONS + d));
+            acc = row_add(acc, load_row(row_at(thr_added_at, thr_added, i, thr_weights) + d));
         }
         row_store((uint16_t *) (target + d), acc);
     }
@@ -142,7 +172,7 @@ void nnue_acc_accumulate_rows_i8(int16_t *target,
     acc_rows_i8(true, target, rows, row_count, weights);
 }
 
-// Port upstream's `apply_combined` (nnue_accumulator.cpp): ONE combined accumulator (PSQ +
+// Port upstream's incremental update_accumulator: ONE combined accumulator (PSQ +
 // Threats), loaded per tile once into a register, with both feature sets' removed/added weight
 // rows applied in-register, then stored once. Integer add/sub commute under two's-complement
 // wrap, so the final tile value equals
@@ -169,6 +199,11 @@ static inline __attribute__((always_inline)) void combined_delta(int16_t *target
     assert(psq_removed_len == 1 || psq_removed_len == 2);
     assert(psq_added_len == 1 || psq_added_len == 2);
 
+    const int8_t *thr_removed_at[NNUE_THREAT_INDEX_CAPACITY];
+    const int8_t *thr_added_at[NNUE_THREAT_INDEX_CAPACITY];
+    resolve_rows(thr_removed_at, thr_removed, thr_removed_len, thr_weights);
+    resolve_rows(thr_added_at, thr_added, thr_added_len, thr_weights);
+
     for (size_t d = 0; d < NNUE_HALF_DIMENSIONS; d += ROW_TILE_WIDTH) {
         RowVecU16 acc = row_load((const uint16_t *) (source + d));
         acc =
@@ -184,12 +219,10 @@ static inline __attribute__((always_inline)) void combined_delta(int16_t *target
                           load_row(psq_weights + (size_t) psq_added[1] * NNUE_HALF_DIMENSIONS + d));
         }
         for (size_t i = 0; i < thr_removed_len; i++) {
-            acc = row_sub(
-              acc, load_row(thr_weights + (size_t) thr_removed[i] * NNUE_HALF_DIMENSIONS + d));
+            acc = row_sub(acc, load_row(row_at(thr_removed_at, thr_removed, i, thr_weights) + d));
         }
         for (size_t i = 0; i < thr_added_len; i++) {
-            acc = row_add(acc,
-                          load_row(thr_weights + (size_t) thr_added[i] * NNUE_HALF_DIMENSIONS + d));
+            acc = row_add(acc, load_row(row_at(thr_added_at, thr_added, i, thr_weights) + d));
         }
         row_store((uint16_t *) (target + d), acc);
     }

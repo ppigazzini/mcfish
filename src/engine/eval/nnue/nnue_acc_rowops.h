@@ -4,7 +4,7 @@
 // simd.h -- so they are a clean unit whose whole surface is this header, unlike the
 // arena accessors, which are per-TU byte-offset helpers with no independent API.
 //
-// Golden: upstream `nnue/nnue_feature_transformer.h` (the apply_combined tile loop).
+// Golden: upstream `nnue/nnue_accumulator.cpp` (update_accumulator).
 
 #ifndef MCFISH_NNUE_ACC_ROWOPS_H
 #define MCFISH_NNUE_ACC_ROWOPS_H

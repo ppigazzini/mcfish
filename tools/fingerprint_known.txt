@@ -40,3 +40,12 @@ is_draw
 # when upstream keeps those symbols, or by teaching the tool to attribute an inlined
 # callee to its callers.
 threats
+
+# UPSTREAM CALLS ONE FUNCTION for every accumulator update since 3c56285fa, and mcfish
+# keeps a kernel per shape: a refresh is one call here and two there (the cache entry,
+# then the threats), a king-bucket change one here and up to three there. Counted here on
+# bench 16 1 8 (207220 nodes): 189,607 incremental steps, 13,381 refreshes of which
+# 13,264 change their entry, 8,179 bucket changes of which 6,688 change the old entry and
+# 7,880 the new one. The six add up to 238,999, the oracle's count exactly. RETIRE by
+# giving the refresh and bucket kernels rows of their own if upstream splits its function.
+acc_apply

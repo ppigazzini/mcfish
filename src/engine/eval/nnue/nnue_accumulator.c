@@ -17,7 +17,7 @@
 
 // Name the two feature sets by their storage slot. The single COMBINED accumulator
 // (PSQ + Threats) lives in the psq slot; the threat slot carries only that feature
-// set's per-ply diff. This is upstream's apply_combined shape, not two accumulators.
+// set's per-ply diff, as upstream has it: one accumulator, not two.
 enum { PSQ_FEATURE = 0, THREAT_FEATURE = 1 };
 
 // Count which way up to the top slot was taken. See nnue_accumulator.h for why this
@@ -494,7 +494,7 @@ static void refresh_latest_psq(uint8_t perspective,
 
 // Perform the fused refresh: the PSQ half through the finny cache fills the combined
 // accumulation and sets computed; the threat features are then ADDED on top (additive, no
-// zeroing), so combined = psq + threat — the refresh half of apply_combined.
+// zeroing), so combined = psq + threat — upstream's update_accumulator_refresh_cache.
 //
 // Keep this OUT of the caller's body. Only a king move needs a refresh, so this path runs
 // a small fraction of the evaluations the incremental step does, but it carries the two
@@ -556,8 +556,8 @@ static void threat_changed_indices(uint8_t perspective,
     // One walk over the dirty threats: orient the whole record with ONE xor against the
     // per-walk mask (nnue_full_orient_mask broadcasts the orientation and swap onto the
     // record's own lanes and folds the walk direction into bit 31), index the feature
-    // straight from the oriented word, and route by the xored record's sign alone --
-    // upstream append_changed_indices' `insert = add ? added : removed`. Preload the
+    // straight from the oriented word, and route by the xored record's sign alone, as
+    // upstream's FullThreats::list_changed_rows does. Preload the
     // scattered weight row of an ADDED feature before the apply reads it (read hint, low
     // locality); a row being removed was read when it was added. An
     // excluded pair indexes past NNUE_FULL_DIMENSIONS, which is the exclusion mechanism
@@ -601,7 +601,7 @@ static void threat_changed_indices(uint8_t perspective,
 // the ply's diff. The dirty records and the pawn geometry are perspective-independent;
 // only the orientation the index is computed under differs, so the loads, the
 // add/remove routing and the pair topology are paid once instead of twice. Upstream's
-// FullThreats/PP_3Wide::append_changed_indices_both.
+// FullThreats/PP_3Wide::list_changed_rows_both.
 //
 // Forward walks only: the shared step exists for the common suffix of a two-perspective
 // forward catch-up, where every ply's diff belongs to its own target slot.
@@ -678,7 +678,7 @@ static void append_psq_change(uint32_t *removed,
     }
 }
 
-// Route each PSQ index at its diff site, upstream append_changed_indices' shape
+// Route each PSQ index at its diff site, upstream list_changed_rows' shape
 // (k32h3.cpp): every diff condition is tested once and the computed index goes
 // straight into its list -- no intermediate buffer, no second routing pass. Same
 // conditions in the same order as the buffered form, so both lists keep their per-list
@@ -720,7 +720,7 @@ static void psq_changed_indices(uint8_t perspective,
 }
 
 // Take one fused incremental step onto the combined accumulator — a port of upstream's
-// update_accumulator_incremental + apply_combined. Compute the PSQ and threat
+// update_accumulator_incremental. Compute the PSQ and threat
 // changed-feature index lists for this ply, then apply both to the single combined
 // accumulation in one load/store per tile.
 //

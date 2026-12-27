@@ -476,7 +476,7 @@ void nnue_pair_append_active(NnueFullAppendResult *out,
 
 // Emit every pair that touches a pawn whose presence changed. Partners come from the
 // UNCHANGED pawns plus the changed pawns not yet popped, so a changed-changed pair is
-// emitted exactly once. Upstream's `generate` lambda (pp_3wide.cpp, scalar path).
+// emitted exactly once. Upstream's for_each_pair (pp_3wide.cpp, scalar path).
 static void pair_generate(uint8_t perspective,
                           uint8_t king_square,
                           uint64_t updated_white,
@@ -511,7 +511,7 @@ static void pair_generate(uint8_t perspective,
 // Enumerate the same topology as pair_generate, but emit BOTH perspectives' indices per
 // pair. The pawn geometry — which squares changed, which partners each pairs with, and
 // in what order — does not depend on the perspective; only the index does. Upstream's
-// `generate` lambda in append_changed_indices_both (pp_3wide.cpp).
+// for_each_pair<2> (pp_3wide.cpp).
 static void pair_generate_both(uint8_t white_king_square,
                                uint8_t black_king_square,
                                uint64_t updated_white,
