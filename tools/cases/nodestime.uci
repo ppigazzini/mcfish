@@ -15,4 +15,9 @@ go movetime 100
 ucinewgame
 position fen 7k/8/8/8/8/r7/1N6/K7 w - - 0 1
 go wtime 120000 btime 120000
+position startpos
+setoption name nodestime value 1
+ucinewgame
+position startpos
+go movetime 100
 quit

@@ -540,6 +540,12 @@ bool iterative_deepening(SearchCtx *ctx, SearchIdState *id) {
             }
         }
 
+        // Check movetime here as well: extending a tablebase PV takes time but no nodes, so
+        // check_time may notice the limit several iterations late.
+        if (ctx->limits.movetime != 0 && !atomic_load_explicit(id->ponder, memory_order_relaxed)
+            && id_elapsed(ctx, id) >= ctx->limits.movetime)
+            atomic_store_explicit(ctx->stop, true, memory_order_relaxed);
+
         id->iter_value[iter_idx] = ctx->root_moves[0].score;
         iter_idx = (iter_idx + 1) & 3;
     }
