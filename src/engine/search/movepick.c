@@ -335,24 +335,21 @@ static void route_quiets(ExtMove *dst, int n, int limit) {
     const __m512i lanes = _mm512_cvtepu8_epi32(_mm512_castsi512_si128(all_squares));
     const __m512i move_lanes = _mm512_slli_epi32(lanes, 1);
     const __m512i value_lanes = _mm512_add_epi32(move_lanes, _mm512_set1_epi32(1));
-    __mmask64 valid = _bzhi_u64(~UINT64_C(0), (unsigned) n);
 
     for (int i = 0; i < n; i += 16) {
+        const __m512i index = _mm512_add_epi32(lanes, _mm512_set1_epi32(i));
+        const __mmask16 valid = _mm512_cmplt_epi32_mask(index, _mm512_set1_epi32(n));
         const __m512i lo = _mm512_maskz_loadu_epi64((__mmask8) valid, dst + i);
-        const __m512i hi =
-          n > i + 8 ? _mm512_maskz_loadu_epi64((__mmask8) _kshiftri_mask64(valid, 8), dst + i + 8)
-                    : _mm512_setzero_si512();
+        const __m512i hi = _mm512_maskz_loadu_epi64((__mmask8) _kshiftri_mask16(valid, 8),
+                                                    dst + (i + 8 < n ? i + 8 : n));
         moves[i / 16] = _mm512_permutex2var_epi32(lo, move_lanes, hi);
         const __m512i v = _mm512_permutex2var_epi32(lo, value_lanes, hi);
-        const __mmask16 keep =
-          _mm512_mask_cmpge_epi32_mask((__mmask16) valid, v, _mm512_set1_epi32(limit));
-        valid = _kshiftri_mask64(valid, 16);
+        const __mmask16 keep = _mm512_mask_cmpge_epi32_mask(valid, v, _mm512_set1_epi32(limit));
         scores[i / 16] = v;
         selected |= (uint64_t) keep << i;
 
         // A quiet scores at most 624000, so every key fits in 32 bits
         // (64 * 624000 + 63 is about 40M).
-        const __m512i index = _mm512_add_epi32(lanes, _mm512_set1_epi32(i));
         const __m512i key = _mm512_sub_epi32(_mm512_slli_epi32(v, 6), index);
         _mm512_storeu_si512(keys + count, _mm512_maskz_compress_epi32(keep, key));
         count += __builtin_popcount(keep);
