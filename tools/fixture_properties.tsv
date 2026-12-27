@@ -51,8 +51,8 @@ searchmoves	src/engine/search/root_move_build.c	tools/cases/searchmoves.uci	sear
 threads-multi	src/platform/worker_pool.c	tests/test_main.c	spawn four threads
 numa-policy	src/platform/numa.c	tools/cases/transcript/numa_policy.uci	NumaPolicy value
 numa-cpu-list	src/platform/numa.c	tools/cases/transcript/numa_list.uci	NumaPolicy value
-numa-invalid-policy	src/platform/numa.c	tools/cases/transcript/numa_invalid.uci	not-a-policy
-numa-absent-cpu	src/platform/numa.c	tools/cases/transcript/numa_absent.uci	value 0-3:65535
+numa-invalid-policy	src/platform/numa.c	tools/cases/numarefused.uci	value a  b
+numa-absent-cpu	src/platform/numa.c	tools/cases/numarefused.uci	value 0-3:65535
 numa-net-replicas	src/platform/worker_pool.c	tools/cases/transcript/numa_replicas.uci	NumaPolicy value 0-1:2-3:4-5
 accumulator-routes	src/engine/eval/nnue/nnue_accumulator.c	tests/test_main.c	nnue accumulator update paths
 simd-scalar-equivalence	src/engine/eval/nnue/simd.h	tests/test_main.c	scalar reference

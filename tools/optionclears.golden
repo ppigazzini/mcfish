@@ -93,18 +93,4 @@ info depth 6 seldepth 8 multipv 1 score cp -17 nodes 2353 hashfull 0 tbhits 0 pv
 info depth 7 seldepth 8 multipv 1 score cp -13 nodes 2874 hashfull 0 tbhits 0 pv e7e5 g1f3 b8c6
 info depth 8 seldepth 13 multipv 1 score cp -24 nodes 4267 hashfull 1 tbhits 0 pv e7e5 g1f3 b8c6 d2d4 e5d4 f3d4 g8f6 b1c3
 bestmove e7e5 ponder g1f3
-info string NumaPolicy: invalid value '999999', keeping previous config.
-info string Available processors: <cpus>
-info string Using 1 thread
-info string NNUE evaluation using nn-36f9fbc7c134.nnue (131MiB, (131952, 1024, 32, 32, 1))
-info string Network replica 1: <backing>
-info depth 1 seldepth 8 multipv 1 score cp -24 nodes 33 hashfull 0 tbhits 0 pv e7e5 g1f3 b8c6 d2d4 e5d4 f3d4
-info depth 2 seldepth 3 multipv 1 score cp -24 nodes 57 hashfull 0 tbhits 0 pv e7e5 g1f3
-info depth 3 seldepth 4 multipv 1 score cp -24 nodes 84 hashfull 0 tbhits 0 pv e7e5 g1f3 b8c6
-info depth 4 seldepth 6 multipv 1 score cp -24 nodes 117 hashfull 0 tbhits 0 pv e7e5 g1f3 b8c6 d2d4
-info depth 5 seldepth 7 multipv 1 score cp -24 nodes 151 hashfull 0 tbhits 0 pv e7e5 g1f3 b8c6 d2d4 e5d4
-info depth 6 seldepth 8 multipv 1 score cp -24 nodes 189 hashfull 0 tbhits 0 pv e7e5 g1f3 b8c6 d2d4 e5d4 f3d4
-info depth 7 seldepth 9 multipv 1 score cp -24 nodes 234 hashfull 0 tbhits 0 pv e7e5 g1f3 b8c6 d2d4 e5d4 f3d4 g8f6
-info depth 8 seldepth 10 multipv 1 score cp -24 nodes 294 hashfull 0 tbhits 0 pv e7e5 g1f3 b8c6 d2d4 e5d4 f3d4 g8f6 b1c3
-bestmove e7e5 ponder g1f3
 exit=0

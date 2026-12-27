@@ -240,8 +240,8 @@ joined by `:`, returning `nullptr` when nothing is bound. `src/shell/engine.c`'s
 and `engine_options.c`'s `on_numa_policy`/`thread_allocation_string` print the
 same pair from the `NumaPolicy`/`Threads` `setoption` callbacks — see
 [shell.md](shell.md). An invalid `NumaPolicy` value is refused with
-upstream's wording verbatim (`"NumaPolicy: invalid value '%s', keeping previous
-config."`), and the previous topology stays installed.
+`"NumaPolicy: invalid value '%s', keeping previous config."`, and the topology and
+the policy accepted last stay installed, where upstream ends the process.
 
 `numa_execute_on_node` runs its callback on a **throwaway thread** and joins it.
 The binding is the point of the call and must not survive it — binding the caller

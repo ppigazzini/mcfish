@@ -154,10 +154,18 @@ agree=0
 differ=0
 missing=0
 wrote=0
+own=0
 FAILED=()
 for name in "${SELECTED[@]}"; do
   golden="tools/${name}.golden"
   printf '  %-12s ' "$name"
+  # A case that upstream answers in another way on purpose says so in its first line.
+  # Its golden is mcfish's own, and tools/GOLDEN_PROVENANCE.md argues each one.
+  if [[ $(head -n 1 "tools/cases/${name}.uci") == "# not upstream's: "* ]]; then
+    echo "NOT UPSTREAM'S"
+    own=$((own + 1))
+    continue
+  fi
   # A case with no golden yet is MISSING when auditing and a NEW GOLDEN when
   # writing. Adding a case is the moment its golden should come from upstream
   # rather than from mcfish, so --write has to be able to create one -- otherwise
@@ -213,7 +221,7 @@ if [[ $WRITE == 1 ]]; then
   [[ $wrote -gt 0 ]] && red "Re-derived goldens are upstream's bytes, not mcfish's -- now run \`./build.sh golden\`
   and say in the commit body what mcfish behaviour had to change to match."
 else
-  info "golden-audit: $agree agree, $differ differ, $missing missing"
+  info "golden-audit: $agree agree, $differ differ, $missing missing, $own not upstream's"
 fi
 if [[ $differ -gt 0 || $missing -gt 0 ]]; then
   red "golden-audit: NOT adjudicated: ${FAILED[*]-}"

@@ -181,7 +181,7 @@ The topology is read from `/sys` rather than by linking libnuma, so the build ke
 its no-dependencies property. It fails soft everywhere: no `/sys`, no nodes or a
 restricted affinity mask all degrade to one node holding every allowed CPU, which is a
 correct single-node run. Two cases do not degrade. A `NumaPolicy` string naming no node, or one that
-parses only in part, is refused and the caller keeps the previous topology,
+parses only in part, is refused and the caller keeps the previous topology and policy,
 because installing a config with zero nodes makes `distribute_threads` and
 `suggests_binding_threads` divide by a node count of zero. And a binding the
 kernel REFUSES — a policy naming processors the machine does not have — ends the

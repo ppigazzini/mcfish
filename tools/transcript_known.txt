@@ -25,21 +25,3 @@
 # would mean claiming to be Stockfish. Never retired.
 #= PERMANENT
 ^[<>] id name
-
-# After a REJECTED NumaPolicy, upstream still reports a per-node binding while mcfish
-# reports none, though both print the same rejection line and the same `Available
-# processors`. The difference is upstream's internal `customAffinity` flag, which
-# suggests_binding_threads short-circuits on (numa.h:756-768) and which is not
-# observable in the config string. Reachable only by sending an invalid policy value,
-# which tools/cases/transcript/numa_invalid.uci now does -- before it existed this
-# entry accepted a divergence NO case reached, so the gate was neither comparing the
-# behaviour nor able to notice it changing.
-#
-# ONE ENTRY PER SIDE, each pinning the thread count the case sets. A single
-# both-sides pattern would also swallow a real divergence -- mcfish saying `Using 3
-# threads` against upstream's `Using 2` would match it twice and read as accepted.
-# RETIRE by deciding which side is right and matching it -- not by widening these.
-#= EXPIRING
-^< info string Using 2 threads$
-#= EXPIRING
-^> info string Using 2 threads with NUMA node thread binding

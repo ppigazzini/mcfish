@@ -35,7 +35,7 @@ re-derived on demand instead of remembered:
 ```
 
 **Every golden in this directory is upstream's own bytes**, `handshake` excepted on
-one line (below). Standing the audit up found a real divergence on its first run:
+one line and `numarefused` as a whole (both below). Standing the audit up found a real divergence on its first run:
 mcfish emitted the `go` line's processor and thread info strings only on the search
 path, because the perft arm returned from inside the argument loop — so `go perft`
 was missing two lines upstream prints. `chess960` and `perft` were green over that
@@ -60,7 +60,7 @@ oracle turns red exactly where mcfish still has to change to match, which is the
 information the regeneration exists to produce.
 
 `./build.sh golden-update` still exists and still drives **mcfish**. It is for a
-case upstream cannot be driven through, and there are none today. Reaching for it
+case upstream cannot be driven through, and `numarefused` is the only one. Reaching for it
 in a resync is what put six self-photographs in this directory.
 
 `tb.golden` has its own regenerator, `./build.sh tb-update`, which runs the oracle
@@ -105,6 +105,17 @@ The substitution is the whole exception, and it must stay one `sed` on one
 anchored line. Widen it and the gate stops comparing the option table, which is
 the only thing it exists to compare. It is a **substitution and not a drop** on
 purpose: the line's absence is still a diff.
+
+## `numarefused`: the one case that is not upstream's
+
+A `NumaPolicy` that names no usable topology is refused here, and the session goes on
+under the policy accepted last. Upstream ends the process on it since `bdd7e18ed`, so
+no script that sends one can be driven through the oracle. The case says so in its
+first line, `# not upstream's: `, and the audit reports it without comparing it.
+
+Upstream at `288d1d9fd` still answered the script, and its output is this golden but for
+the defect that `bdd7e18ed` ends: each `Using` line after a refused value carried
+` with NUMA node thread binding`, because the pool read that value back from the option.
 
 ## What `normalize` hides, and why that is dangerous
 

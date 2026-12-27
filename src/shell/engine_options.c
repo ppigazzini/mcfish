@@ -121,8 +121,8 @@ static const char *on_threads(const UciOption *o) {
 // so the policy takes effect now. Owner: upstream `numa.h`, engine.cpp:227.
 static const char *on_numa_policy(const UciOption *o) {
     if (!search_set_numa_policy(o->current_value)) {
-        // Upstream's wording verbatim (engine.cpp:78), and its semantics: the previous
-        // config stays installed rather than the engine degrading to no topology.
+        // Keep the topology and the policy accepted last, which worker_pool.c owns: nothing
+        // reads the refused text back from the option. Upstream ends the process here.
         snprintf(MessageBuf, sizeof MessageBuf,
                  "NumaPolicy: invalid value '%s', keeping previous config.", o->current_value);
         return MessageBuf;

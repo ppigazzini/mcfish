@@ -1,0 +1,12 @@
+# not upstream's: since bdd7e18ed it ends the process on a refused NumaPolicy
+setoption name NumaPolicy value none
+setoption name NumaPolicy value a  b 	
+setoption   name   NumaPolicy   value   c   d
+setoption name Threads value 2
+setoption name Threads value 1
+position startpos moves e2e4
+go depth 8
+position startpos moves e2e4
+setoption name NumaPolicy value 0-3:65535
+go depth 8
+quit
