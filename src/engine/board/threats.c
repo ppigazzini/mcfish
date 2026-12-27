@@ -198,7 +198,8 @@ static inline __m512i rs_pieces_to_pbit(__m512i squares, __m512i pieces) {
 static inline uint64_t rs_find_closest(__m512i pbit) {
     const uint64_t occupied = rs_non_zero(pbit);
     const uint64_t o = occupied | 0x8181818181818181ULL;
-    return (o ^ (o - 0x0303030303030303ULL)) & occupied;
+    // Every occupied bit is set in o, so only a bit the subtraction clears can survive.
+    return occupied & ~(o - 0x0303030303030303ULL);
 }
 
 static inline uint64_t rs_outgoing_threats(Piece pc, __m512i pbit, uint64_t closest) {
