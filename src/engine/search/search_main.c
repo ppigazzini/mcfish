@@ -280,9 +280,10 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
                                   : wdl > draw_score  ? BOUND_LOWER
                                                       : BOUND_EXACT;
                     if (b == BOUND_EXACT || (b == BOUND_LOWER ? value >= beta : value <= alpha)) {
-                        search_tt_save(
-                          writer, pos_key, search_value_to_tt(value, ss->ply), ss->tt_pv, b,
-                          depth + 6 < MAX_PLY - 1 ? depth + 6 : MAX_PLY - 1, MOVE_NONE, VALUE_NONE);
+                        search_tt_save(writer, pos_key, search_value_to_tt(value, ss->ply),
+                                       ss->tt_pv, b,
+                                       depth + 6 < MAX_PLY - 1 ? depth + 6 : MAX_PLY - 1, MOVE_NONE,
+                                       unadjusted_static_eval);
                         return value;
                     }
                     if (pv_node) {
