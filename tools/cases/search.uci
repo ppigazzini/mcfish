@@ -9,4 +9,8 @@ go depth 4
 ucinewgame
 position fen 7r/rp1bkppp/4p3/3nq3/p6P/1PP1bP2/1K2N1P1/2R5 b - - 2 25 moves g7g6 b2a2
 go depth 11
+ucinewgame
+position startpos moves e2e4
+go depth 6
+go nodes 3
 quit

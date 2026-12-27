@@ -48,7 +48,6 @@
 typedef struct {
     TimeManagement tm;
     double original_time_adjust;
-    int calls_cnt;
     AtomicBool ponder;
     int32_t iter_value[4];
     double previous_time_reduction;

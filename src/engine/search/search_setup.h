@@ -43,7 +43,6 @@ void search_tm_init(SearchCtx *ctx, TimeManagement *tm, double *original_time_ad
 // Wire CTX->time_state to the flags check_time reads. Call after search_tm_init.
 void search_time_state_init(SearchCtx *ctx,
                             const TimeManagement *tm,
-                            int *calls_cnt,
                             atomic_bool *ponder,
                             bool *stop_on_ponderhit);
 

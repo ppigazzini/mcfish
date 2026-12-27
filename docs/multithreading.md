@@ -119,7 +119,7 @@ will run on.
 | the history tables | a static `Histories` in `history.c` | `w->hist` |
 | the NNUE accumulator, refresh cache and ply counter | three statics in `evaluate.c` | `w->eval_arena`, an opaque `EvalArena` |
 | the time manager and the carried-over scores | statics in `search.c` | `w->manager`, thread 0's only |
-| `calls_cnt`, `stop_on_ponderhit`, `ponder` | statics in `search.c` | `w->manager` |
+| `stop_on_ponderhit`, `ponder` | statics in `search.c` | `w->manager` |
 
 **A sibling has no `SearchManager` and that is the whole of the difference.**
 Upstream hands it a null manager pointer and so does this tree: `w->manager` is

@@ -111,13 +111,10 @@ void search_tm_init(SearchCtx *ctx, TimeManagement *tm, double *original_time_ad
 
 void search_time_state_init(SearchCtx *ctx,
                             const TimeManagement *tm,
-                            int *calls_cnt,
                             atomic_bool *ponder,
                             bool *stop_on_ponderhit) {
     ctx->time_state = (SearchTimeState) {
-        // Seed from the manager's counter by value; the fast path decrements the
-        // ctx field and search_go banks the residue back into the manager.
-        .calls_cnt = *calls_cnt,
+        .calls_cnt = 0,
         .stop_write = ctx->stop,
         .ponder = ponder,
         .stop_on_ponderhit = stop_on_ponderhit,
@@ -129,12 +126,6 @@ void search_time_state_init(SearchCtx *ctx,
         .tm_use_nodes_time = tm->use_nodes_time,
         .use_time_management = ctx->limits.time[WHITE] != 0 || ctx->limits.time[BLACK] != 0,
     };
-    // Leave *calls_cnt alone: upstream's callsCnt persists ACROSS `go` commands
-    // (search.cpp:2067 decrements it, ThreadPool::clear resets it to zero on
-    // ucinewgame -- thread.cpp:268 -- and nothing touches it per search).
-    // search_manager_clear is the ucinewgame reset; a per-go reseed here makes
-    // the first time check fire at a different node than upstream's and shifts
-    // every `go nodes N` overshoot.
 }
 
 double search_skill_level(void) {

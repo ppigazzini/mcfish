@@ -411,10 +411,6 @@ static void run_main_search(void *unused) {
     sm->best_previous_score = best->ctx.root_moves[0].score;
     sm->best_previous_average_score = best->ctx.root_moves[0].average_score;
     sm->previous_time_reduction = Session.id.previous_time_reduction;
-    // Bank the check_time counter residue so the next `go` in this game resumes
-    // it, as upstream's persistent callsCnt does (thread.cpp:268 is the only
-    // reset). The counter runs by value in ctx for the fast path's sake.
-    sm->calls_cnt = ctx->time_state.calls_cnt;
 
     // Recover a ponder move before reporting, as upstream does (search.cpp:250). A PV
     // that grew a second move is a DIFFERENT line from the one already on the wire, so
@@ -495,8 +491,6 @@ void search_go_start(Position *pos, const SearchLimits *limits) {
 
     atomic_bool_store(&sm->ponder, limits->ponder);
     sm->stop_on_ponderhit = false;
-    // Do not touch sm->calls_cnt: it carries across `go` commands as upstream's
-    // callsCnt does, reset only by search_manager_clear (thread.cpp:268).
 
     if (count == 0) {
         // Run the time-manager init and the TT generation bump before bailing out:
@@ -609,7 +603,7 @@ void search_go_start(Position *pos, const SearchLimits *limits) {
     }
 
     search_tm_init(ctx, &sm->tm, &sm->original_time_adjust);
-    search_time_state_init(ctx, &sm->tm, &sm->calls_cnt, &sm->ponder.value, &sm->stop_on_ponderhit);
+    search_time_state_init(ctx, &sm->tm, &sm->ponder.value, &sm->stop_on_ponderhit);
 
     search_id_state_init(&Session.id, ctx, &sm->tm, &sm->ponder.value, &sm->stop_on_ponderhit,
                          pool_increase_depth());

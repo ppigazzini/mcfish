@@ -17,6 +17,5 @@ void search_manager_clear(SearchManager *sm) {
     sm->best_previous_average_score = VALUE_INFINITE;
 
     memset(sm->iter_value, 0, sizeof sm->iter_value);
-    sm->calls_cnt = 0;
     sm->stop_on_ponderhit = false;
 }

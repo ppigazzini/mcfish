@@ -367,7 +367,7 @@ outside it is unwired, not deferred:
   reads. The zero-returning defaults in `search_common.c` are the headless fallback
   for the engine zone linked without a shell, not what the binary runs on.
 - **`go nodes N` matches upstream exactly**, and rests on two invariants: the
-  time-check counter persists across `go` (upstream resets it only in `ThreadPool::clear`),
+  time-check counter starts every `go` at zero, so the first node checks the limits,
   and a no-legal-move root still bumps the TT generation (upstream runs
   `tt.new_search()` before its `rootMoves.empty()` check). `bench <tt> 1 <N>
   default nodes` equals the golden's total at every N tested, including the
