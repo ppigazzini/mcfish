@@ -258,9 +258,8 @@ void engine_init(const char *argv0) {
     // A failure here is fatal, as it is upstream (tt.cpp:181): tt_resize leaves the
     // one-cluster fallback installed, so the engine would keep answering UCI while
     // every probe collided in a single cluster -- a silently much weaker engine, not
-    // a broken one, which is the failure mode nobody notices. The `setoption name
-    // Hash` path stays recoverable and reports through on_hash: rejecting one bad
-    // value mid-session is not the same as starting up unable to allocate a table.
+    // a broken one, which is the failure mode nobody notices. on_hash ends the process
+    // for a `setoption name Hash` it cannot allocate, too.
     const size_t hash_mb = (size_t) engine_options_get_int("Hash");
     if (!tt_resize(hash_mb)) {
         fprintf(stderr, "Failed to allocate %zuMB for transposition table.\n", hash_mb);
