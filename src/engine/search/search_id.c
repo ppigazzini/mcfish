@@ -17,31 +17,18 @@ bool root_less(const RootMove *a, const RootMove *b) {
     return a->score != b->score ? a->score > b->score : a->previous_score > b->previous_score;
 }
 
-// Order by tb_rank first, then as root_less: upstream's MultiPV sort with the root in
-// the tablebases (search.cpp:516).
-static bool root_less_tb(const RootMove *a, const RootMove *b) {
-    return a->tb_rank != b->tb_rank ? a->tb_rank > b->tb_rank : root_less(a, b);
-}
-
-static void stable_sort_root_by(RootMove *rm,
-                                size_t lo,
-                                size_t hi,
-                                bool (*less)(const RootMove *, const RootMove *)) {
+void stable_sort_root(RootMove *rm, size_t lo, size_t hi) {
     if (hi <= lo)
         return;
     for (size_t i = lo + 1; i < hi; ++i) {
         const RootMove key = rm[i];
         size_t j = i;
-        while (j > lo && less(&key, &rm[j - 1])) {
+        while (j > lo && root_less(&key, &rm[j - 1])) {
             rm[j] = rm[j - 1];
             --j;
         }
         rm[j] = key;
     }
-}
-
-void stable_sort_root(RootMove *rm, size_t lo, size_t hi) {
-    stable_sort_root_by(rm, lo, hi, root_less);
 }
 
 void move_to_front(RootMove *rm, size_t count, Move target) {
@@ -54,6 +41,55 @@ void move_to_front(RootMove *rm, size_t count, Move target) {
     for (size_t z = fi; z > 0; --z)
         rm[z] = rm[z - 1];
     rm[0] = tmp;
+}
+
+// Tell whether two root moves are searched together with the root in the tablebases: the
+// draws one rank at a time, all the wins as one group and all the losses as another
+// (search.cpp:258).
+static bool same_tb_group(const RootMove *a, const RootMove *b) {
+    return a->tb_rank == b->tb_rank
+        || (value_is_decisive((Value) a->tb_score) && a->tb_score == b->tb_score);
+}
+
+// Bring the best tb_rank of the first group to the front. A win or loss group is sorted by
+// score, which decides alone once the first line has an exact mate score
+// (search.cpp:264).
+static void promote_best_tb_move(RootMove *rm, size_t count, size_t pv_idx, bool stopped) {
+    if (!root_move_is_inexact(&rm[0])
+        && (value_is_mate(rm[0].score)
+            || (value_is_mated(rm[0].score) && (pv_idx != 0 || !stopped))))
+        return;
+
+    size_t last = 1;
+    while (last < count && same_tb_group(&rm[last], &rm[0]))
+        ++last;
+
+    // Never promote a proven mated-in by its rank.
+    if (rm[0].tb_score < 0)
+        for (size_t i = 1; i <= pv_idx && i < last; ++i)
+            if (value_is_mated(rm[i].score)
+                && root_move_is_exact_loss(&rm[i], value_is_loss(rm[i].score))) {
+                last = i;
+                break;
+            }
+
+    size_t best = 0;
+    for (size_t i = 1; i < last; ++i)
+        if (rm[i].tb_rank > rm[best].tb_rank)
+            best = i;
+    if (rm[best].tb_rank == rm[0].tb_rank)
+        return;
+
+    const RootMove promoted = rm[best];
+    for (size_t i = best; i > 0; --i)
+        rm[i] = rm[i - 1];
+    rm[0] = promoted;
+
+    // The move may be unsearched, or searched in part.
+    if (rm[0].score == -VALUE_INFINITE || value_is_mated(rm[0].score)) {
+        rm[0].score = rm[0].uci_score = rm[0].tb_score;
+        root_move_unset_inexact(&rm[0]);
+    }
 }
 
 static double fclamp(double v, double lo, double hi) { return v < lo ? lo : (v > hi ? hi : v); }
@@ -231,8 +267,10 @@ bool iterative_deepening(SearchCtx *ctx, SearchIdState *id) {
             ctx->root_moves[ri].previous_score_exact = ri < multi_pv;
         }
 
+        // The root moves one line is searched with: all of them, or in the tablebases the
+        // group the loop below bounds.
         size_t pv_first = 0;
-        ctx->pv_last = 0;
+        ctx->pv_last = ctx->tb_config.root_in_tb ? 0 : ctx->root_moves_count;
 
         if (!atomic_load_explicit(id->increase_depth, memory_order_relaxed))
             search_again_counter += 1;
@@ -243,7 +281,7 @@ bool iterative_deepening(SearchCtx *ctx, SearchIdState *id) {
                 pv_first = ctx->pv_last;
                 ctx->pv_last += 1;
                 for (; ctx->pv_last < ctx->root_moves_count; ++ctx->pv_last)
-                    if (ctx->root_moves[ctx->pv_last].tb_rank != ctx->root_moves[pv_first].tb_rank)
+                    if (!same_tb_group(&ctx->root_moves[ctx->pv_last], &ctx->root_moves[pv_first]))
                         break;
             }
 
@@ -351,34 +389,15 @@ bool iterative_deepening(SearchCtx *ctx, SearchIdState *id) {
                 }
             }
 
-            // Sort the PV lines searched so far. With a single line there is nothing to
-            // sort.
-            if (multi_pv > 1) {
-                // With the root in the tablebases, tb_rank may order the root moves by DTZ:
-                // after a repetition for wins, and for losses with drawing chances. In
-                // MultiPV analysis that can leave mate scores out of order, so once the
-                // search proves a mate or mated-in score, rank such a line by it
-                // (search.cpp:497-523, upstream 4c3a14e8d). Only a completed search
-                // proves one: a stopped iteration can leave the move it was searching
-                // at -VALUE_INFINITE, which reads as mated (upstream 666af41fc).
-                if (ctx->tb_config.root_in_tb) {
-                    RootMove *const searched = &ctx->root_moves[ctx->pv_idx];
-                    if (!id_stopped(ctx) && !root_move_is_inexact(searched)) {
-                        assert(!((searched->tb_rank >= 0 && value_is_mated(searched->score))
-                                 || (searched->tb_rank <= 0 && value_is_mate(searched->score))));
-                        if (searched->tb_rank > 0 && value_is_mate(searched->score)) {
-                            if (ctx->root_moves[0].tb_rank > searched->tb_rank)
-                                searched->tb_rank = ctx->root_moves[0].tb_rank;
-                        } else if (searched->tb_rank < 0 && value_is_mated(searched->score)) {
-                            for (size_t i = 0; i < multi_pv; ++i)
-                                if (ctx->root_moves[i].tb_rank < searched->tb_rank)
-                                    searched->tb_rank = ctx->root_moves[i].tb_rank;
-                        }
-                    }
-                    stable_sort_root_by(ctx->root_moves, 0, ctx->pv_idx + 1, root_less_tb);
-                } else
-                    stable_sort_root(ctx->root_moves, pv_first, ctx->pv_idx + 1);
-            }
+            // Sort the lines searched so far in this group. With a single line there is
+            // nothing to sort.
+            if (multi_pv > 1)
+                stable_sort_root(ctx->root_moves, pv_first, ctx->pv_idx + 1);
+
+            if (ctx->tb_config.root_in_tb && value_is_decisive((Value) ctx->root_moves[0].tb_score)
+                && (ctx->pv_idx + 1 == multi_pv || id_stopped(ctx)))
+                promote_best_tb_move(ctx->root_moves, ctx->root_moves_count, ctx->pv_idx,
+                                     id_stopped(ctx));
 
             if (main_thread && !id_stopped(ctx)
                 && (ctx->pv_idx + 1 == multi_pv || ctx_nodes(ctx) > ID_NODES_LIMIT_OUTPUT)) {
