@@ -339,12 +339,6 @@ the first two as well**: upstream prints them on the `go` line, before it looks 
 an argument and before it chooses between a search and a perft, so the choice
 cannot affect them.
 
-This page previously recorded the opposite — that `go perft` "prints none of this"
-— because mcfish emitted them after the argument loop, which the perft arm returns
-from. That was a divergence documented as a design, and it survived because
-`chess960.golden` and `perft.golden` were photographs of mcfish rather than of
-upstream. `./build.sh golden-audit` is what settled it.
-
 `go_line` takes an `announce` flag for that first call, and **bench passes false**.
 Upstream's bench does not go through its command loop at all — it parses the limits
 itself and calls `perft`/`engine.go` directly — so a bench position emits neither

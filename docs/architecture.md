@@ -79,7 +79,7 @@ pointer, the host registers an implementation before the first search.
 and the middle one is the one that gets missed:
 
 - the engine zone declares the pointer;
-- **every** reader in the zone goes through it. `timeman.c` reads `TimeNowMs`, not
+- **every** reader in the zone goes through it. `check_time` reads `TimeNowMs`, not
   `now_ms`. One direct call anywhere in `engine/` keeps the dependency whole,
   however complete the seam looks;
 - the **host** registers the implementation. `uci_loop` registers the output
@@ -342,8 +342,8 @@ perft-divide lines through a function pointer installed by the shell:
 // src/engine/search/search.h — the leaf declares the seam.
 void search_set_output(void (*emit)(const char *line));
 
-// src/shell/uci.c — the composition root injects the real sink at startup.
-search_set_output(emit_stdout);
+// src/shell/uci.c — the host installs the real sinks before engine_init.
+engine_set_output(uci_output_emit_line, uci_output_emit_info);
 ```
 
 `Emit` starts as `nullptr` and `emit_line` checks it, so an unregistered sink is
@@ -351,12 +351,9 @@ silence, not a crash. That is the correct default for a library — but note the
 consequence: a gate that forgets to install a sink sees a search that runs and
 prints nothing, which looks like a hung engine rather than a wiring bug.
 
-This seam is why `engine/` links without `shell/`, and why a future in-process gate
-can capture search output without spawning a subprocess. The clock now has the same
-treatment — `time_source.h` and `search_set_time_source`, installed from
-`engine_init` — so output and time are injected the same way. The services that
-still are not are the arena allocator, the thread pool and NUMA; the dashed edge
-above counts them.
+This seam is why `engine/` links without `shell/`, and why a gate in the same process
+can capture search output without a subprocess. The other five seams in the table above
+work the same way, and `engine_init` installs them.
 
 ## How a search flows
 

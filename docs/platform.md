@@ -367,32 +367,28 @@ backend means a second implementation file behind the same header, selected in
 
 ## The engine→platform edge
 
-`engine/` is supposed to include nothing outside `engine/`, and it still reaches
-into memory, the thread runtime, the pool and NUMA.
-[architecture.md](architecture.md) has the breakdown; this section is about
-what sees the edge. For its size, run the gate — the count is a number a gate
-computes, so it is not written down here.
+There is none: `engine/` includes no platform header and calls no platform function.
+What it needs from this zone comes through the seams [architecture.md](architecture.md)
+lists. Two gates hold that, one for each way the edge could come back.
 
-**`./build.sh zone-check` cannot detect it, structurally.** Every `platform/` file
-is a member of `ENGINE_SOURCES` in [`../build.sh`](../build.sh), so the zone check
-links engine *and* platform and proves only that neither reaches into `shell/`.
-Everything discussed here is on the inside of that boundary.
+**`./build.sh zone-check` sees an include.** It does not see a call: every `platform/`
+file is a member of `ENGINE_SOURCES` in [`../build.sh`](../build.sh), so its link holds
+both zones.
 
-**`./build.sh engine-standalone` is the gate that does see it.** It links `engine/`
+**`./build.sh engine-standalone` sees a call.** It links `engine/`
 with no platform object and ratchets the undefined set against
 [`../tools/engine_platform.baseline`](../tools/engine_platform.baseline), failing
 both when the edge grows and when the baseline keeps an entry the tree no longer
 needs.
 
-The clock is the one service all the way across that boundary, and is the pattern
-to copy. It takes three things together, and any one of them missing leaves the
-symbol in the engine's link line: a function-pointer seam in the engine zone
-([`time_source.h`](../src/engine/search/time_source.h), same shape as
-`output_sink.h`); **every** reader in the zone going through it, `timeman.c`
-included, since one direct call keeps the dependency whole; and the host owning
-registration — `search_set_time_source`, called from `engine_init` beside
-`search_set_arena_source`. (`search_set_output` is not among them: the shell
-routes it through `engine_set_output`, which a host calls BEFORE `engine_init`.)
+The clock shows the pattern to copy. It takes three things together, and any one of
+them missing leaves the symbol in the engine's link line: a function-pointer seam in
+the engine zone ([`time_source.h`](../src/engine/search/time_source.h), same shape
+as `output_sink.h`); **every** reader in the zone going through it, since one direct
+call keeps the dependency whole; and the host owning registration —
+`search_set_time_source`, called from `engine_init` beside
+`search_set_arena_source`. (`search_set_output` is not among them: the shell routes
+it through `engine_set_output`, which a host calls BEFORE `engine_init`.)
 
 ## Do not land a stub whose functions return constants
 
@@ -423,7 +419,7 @@ here, and each is described on the page that owns the question it answers.
 
 | step | what it proves here | owned by |
 |---|---|---|
-| `engine-standalone` | the engine→platform edge, as a ratcheted count of undefined symbols — the only instrument that can see this boundary at all | [architecture.md](architecture.md) |
+| `engine-standalone` | the engine→platform edge, as a ratcheted count of undefined symbols — the one gate that sees a call over it | [architecture.md](architecture.md) |
 | `tsan` | that the pool's spawn, dispatch, wait and join carry the happens-before edges `thread.c` claims | [multithreading.md](multithreading.md) |
 | `tb`, `malformed`, `fuzz-tb` | the Syzygy subsystem: discovery, the probe path, and the parse against untrusted bytes | [tablebases.md](tablebases.md) |
 | `test` | the memory and clock modules, and the arena the accumulator is built on | [tooling-ci.md](tooling-ci.md) |

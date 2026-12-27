@@ -24,32 +24,13 @@ set consumes are recorded on every make and unmake.
 [`movegen.c`](../src/engine/board/movegen.c),
 [`uci_move.c`](../src/engine/board/uci_move.c).
 
-**M1's module split is done.** `zobrist.c`, `state_list.c`, `legality.c` and
-`fen.c` are all in `SOURCES` and own their behaviour; `position.c` no longer
-carries a second copy of any of it.
+`pos_set` is in `position.c`, beside the helpers it shares with `pos_do_move`:
+`set_extra_bitboards`, `slider_blockers` and `compute_key`. `fen.c` holds the other
+direction, `pos_fen` and `pos_pretty`.
 
-Three extracted modules were **deleted** rather than wired, each superseded by
-live code: `position_query.c` and `position_snapshot.c` duplicated queries
-[`board_props.c`](../src/engine/board/board_props.c) already owns, and
-`fen_parse.c` was a second FEN parser with no `pos_set_reason` — the entry the
-shell needs and whose reason string `tools/errors.golden` pins. `position.c`
-keeps the decode side until its shared helpers (`set_extra_bitboards`,
-`slider_blockers`, `compute_key`, used by both `pos_set` and `pos_do_move`) get a
-header of their own.
-
-**Those extractions are wired, not merely on disk.** `position.c` no longer carries
-a second copy of `pos_fen`, `pos_pretty` or `pos_legal` — those live in `fen.c` and
-`legality.c` now — and it draws its Zobrist tables by calling `zobrist_init` rather
-than generating its own. `pos_set` stays in `position.c`, which keeps the decode
-helpers (`set_extra_bitboards`, `slider_blockers`, `compute_key`) it shares with
-`pos_do_move`. The split landed as one commit that deleted from `position.c` as it
-added to `SOURCES`, so the tree was buildable at every step.
-
-The Zobrist draw is the load-bearing subtlety the split had to preserve:
-`zobrist_init` draws for the twelve real pieces only, skipping the two encoding
-gaps, because drawing all fourteen would shift every key from `B_PAWN` onward off
-upstream's table. See *Zobrist* below for why that distinction is the load-bearing
-one.
+`zobrist_init` draws keys for the twelve real pieces only and skips the two encoding
+gaps. Drawing all fourteen would shift every key from `B_PAWN` onward off upstream's
+table; see *Zobrist* below.
 
 Board fidelity is proven when perft matches on a randomised sweep against the
 upstream binary (`./build.sh upstream-nodes`), not merely on the reference table
