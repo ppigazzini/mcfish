@@ -25,16 +25,6 @@
 # an inlined callee to its callers.
 movepick
 
-# The kernel is INLINED AWAY since the SFNNv18 port, so the row measures the regex.
-# nnue_acc_apply_combined_delta had six out-of-line call sites while its PSQ rows
-# were int16; with int8 rows LTO inlines it into all six, and the group reads A=0
-# against upstream's apply_combined count. Forcing it back out of line was MEASURED
-# here as +0.7% instructions at sse41 and at avx512icl (the call and the constants
-# its inlined copies fold), so the inline stays and the row is accepted. RETIRE when
-# LTO keeps a call site again, or by teaching the tool to attribute an inlined
-# callee to its callers.
-acc_apply
-
 # UPSTREAM'S symbol is INLINED AWAY: clang folds Position::is_draw into its callers, so
 # the oracle binary carries no such symbol (nm, at 3e8fde754) and the group reads B=0
 # against mcfish's pos_is_draw. RETIRE when upstream keeps the symbol, or by teaching the

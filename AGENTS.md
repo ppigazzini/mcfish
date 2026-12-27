@@ -311,6 +311,13 @@ The consequences an agent gets wrong before reading
   instruction in `objdump -d` can. The test step builds at baseline x86-64 and
   compiles no ICL arm at all, so this sweep's evidence was `upstream-nodes` run on
   an ICL build and the suite rebuilt at that tier under ASan+UBSan.
+- **Read what the siblings' commits say about the same upstream change first.** The
+  twenty-first sweep (2026-12-27) rode a 36-commit resync. Upstream calls `358d19486`
+  a redundant condition; rfish's port of it names a position where the search
+  differs, and the bench agrees with both. `2146aeb` there is the defect this tree
+  had too: `Threads` and `NumaPolicy` kept the old game's transposition table
+  (`2e881406`). And give a new case a mutant before trusting it: the first one
+  written for `288d1d9fd` passed with the seed it was meant to hold set to zero.
 - **A measurement does not transfer, in any direction.** A win in one language's
   codegen can be flat or negative in another's — zfish's runBack inline won 1.0%
   there and measured FLAT here. Re-measure or do not take it, and search the
