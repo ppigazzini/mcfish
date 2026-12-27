@@ -54,19 +54,6 @@
 #define NNUE_FT_PAIR_WEIGHTS_OFF \
     (NNUE_FT_THREAT_WEIGHTS_OFF + NNUE_FT_THREAT_ONLY_WEIGHTS_COUNT * 1)
 
-// Define the SSE4.1 PackusEpi16Order as the identity. Keep it explicit so the
-// assumption is visible and a future wide-SIMD target can swap it.
-extern const size_t NnuePackusEpi16OrderSse41[8];
-
-// Reorder blocks per permute<BlockSize>: ORDER_LEN blocks of BLOCK_SIZE bytes
-// within each (BLOCK_SIZE * ORDER_LEN)-byte chunk of DATA. SCRATCH must hold at
-// least one chunk. DATA_LEN must be a whole number of chunks.
-void nnue_permute_blocks(uint8_t *data,
-                         size_t data_len,
-                         size_t block_size,
-                         const size_t *order,
-                         size_t order_len,
-                         uint8_t *scratch);
 
 // Compute get_weight_index_scrambled(I): the SSSE3 affine weight index
 // permutation the layer parse writes through and propagate reads back.

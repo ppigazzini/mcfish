@@ -624,10 +624,9 @@ than a checkpoint. Two reasons, and the second is the load-bearing one:
   make the node total a function of machine speed and load, and the anchor would
   drift on a busy CI runner instead of on a real behaviour change.
 
-`timeman_elapsed_time` is the single clock read in the module, and the *caller*
-decides how often to make it — which is why the search keeps its elapsed queries on
-a node-count checkpoint and out of the recursion. In `nodes as time` mode
-`timeman_elapsed` reads no clock at all.
+`timeman.c` reads no clock. The search does, through `TimeNowMs`, on that node-count
+checkpoint and between iterations, never in the recursion. In `nodes as time` mode it
+counts nodes instead.
 
 Under a fixed-depth limit — which is what bench and the goldens use — no limit in
 `SearchTimeState` is armed, so nothing the clock returns can change a decision. That

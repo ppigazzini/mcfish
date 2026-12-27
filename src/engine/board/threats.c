@@ -40,8 +40,6 @@ void threats_init(void) {
     }
 }
 
-Bitboard ray_pass_bb(Square s1, Square s2) { return InverseRayPassBB[s2][s1]; }
-
 #ifdef MCFISH_THREAT_RAYSPACE
     #include <immintrin.h>
 
@@ -552,12 +550,6 @@ void threats_update_piece_ray(
     threats_update_piece_impl(true, pos, pc, put_piece, s, dts, no_rays,
                               both_attacks_bb(s, pos->by_type[ALL_PIECES]));
 #endif
-}
-
-void threats_update_piece_no_ray(
-  const Position *pos, Piece pc, bool put_piece, Square s, DirtyThreats *dts, Bitboard no_rays) {
-    threats_update_piece_impl(false, pos, pc, put_piece, s, dts, no_rays,
-                              both_attacks_bb(s, pos->by_type[ALL_PIECES]));
 }
 
 void threats_update_piece_no_ray_at(const Position *pos,

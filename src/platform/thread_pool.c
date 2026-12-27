@@ -86,12 +86,6 @@ void thread_pool_clear(ThreadPool *pool) {
 
     pool->threads = nullptr;
     pool->thread_count = 0;
-
-    // Free the bound vector here too: thread_pool_bound_nodes_assign is the only other
-    // free site, and clear() is the one point both reconfigure and teardown pass through.
-    free(pool->bound_nodes);
-    pool->bound_nodes = nullptr;
-    pool->bound_count = 0;
 }
 
 bool thread_pool_set(ThreadPool *pool,
@@ -187,34 +181,6 @@ void thread_pool_set_increase_depth(ThreadPool *pool, bool value) {
     atomic_bool_store(&pool->increase_depth, value);
 }
 
-bool thread_pool_increase_depth(const ThreadPool *pool) {
-    return atomic_bool_load(&pool->increase_depth);
-}
-
-bool thread_pool_bound_nodes_assign(ThreadPool *pool, const size_t *nodes, size_t count) {
-    free(pool->bound_nodes);
-    pool->bound_nodes = nullptr;
-    pool->bound_count = 0;
-
-    if (nodes == nullptr || count == 0)
-        return true;
-
-    size_t *buf = malloc(count * sizeof *buf);
-    if (buf == nullptr)
-        return false;
-
-    memcpy(buf, nodes, count * sizeof *buf);
-    pool->bound_nodes = buf;
-    pool->bound_count = count;
-    return true;
-}
-
-size_t thread_pool_bound_count(const ThreadPool *pool) { return pool->bound_count; }
-
-size_t thread_pool_bound_at(const ThreadPool *pool, size_t index) {
-    return index < pool->bound_count ? pool->bound_nodes[index] : 0;
-}
-
 bool thread_pool_reconfigure(ThreadPool *pool,
                              const NumaReplicationContext *numa_ctx,
                              size_t requested,
@@ -296,23 +262,11 @@ bool thread_pool_reconfigure(ThreadPool *pool,
 
     free(threads_per_node);
 
-    if (!thread_pool_set(pool, requested, builder, numa_ctx, do_bind ? bound_nodes : nullptr)) {
-        free(bound_nodes);
-        return false;
-    }
-
-    // Record the bound footprint AFTER set(): set() clears it, so assigning before was
-    // silently undone. Upstream has the same order within one function -- ThreadPool::set
-    // clears boundThreadToNumaNode (thread.cpp:162) and assigns it further down
-    // (thread.cpp:188).
-    const bool ok = thread_pool_bound_nodes_assign(pool, do_bind ? bound_nodes : nullptr,
-                                                   do_bind ? requested : 0);
+    const bool ok =
+      thread_pool_set(pool, requested, builder, numa_ctx, do_bind ? bound_nodes : nullptr);
     free(bound_nodes);
-
-    if (!ok) {
-        thread_pool_clear(pool);
+    if (!ok)
         return false;
-    }
 
     thread_pool_wait_on_thread(pool, 0);
     return true;

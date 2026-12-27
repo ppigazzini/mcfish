@@ -123,10 +123,6 @@ bool numa_config_suggests_binding_threads(const NumaConfig *cfg, size_t num_thre
 // or the host refuses; the thread then keeps its inherited affinity.
 [[nodiscard]] bool numa_config_bind_current_thread(const NumaConfig *cfg, size_t node);
 
-// Render the process affinity mask as comma-joined ranges ("0-7,16-23"), malloc'd and
-// NUL-terminated; the caller frees. Return nullptr only on OOM.
-char *numa_config_string(void);
-
 // Render CFG as upstream's NumaConfig::to_string: nodes joined by ':', each an
 // ascending comma list with consecutive runs collapsed to "first-last". malloc'd and
 // NUL-terminated; the caller frees. This is the string `Available processors` reports
@@ -187,7 +183,6 @@ void numa_context_set_none(NumaReplicationContext *ctx);
 numa_context_set_from_string(NumaReplicationContext *ctx, const char *s, size_t len);
 
 size_t numa_context_node_count(const NumaReplicationContext *ctx);
-size_t numa_context_cpus_in_node(const NumaReplicationContext *ctx, size_t node);
 bool numa_suggests_binding_threads(const NumaReplicationContext *ctx, size_t num_threads);
 
 // Fill OUT_NODES with a node index per requested thread and return the node count in use

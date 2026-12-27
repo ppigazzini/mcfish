@@ -93,8 +93,6 @@ void tt_new_search(void) {
     TT.generation8 = (uint8_t) ((TT.generation8 + 1u) & TT_GENERATION_MASK);
 }
 
-uint8_t tt_generation(void) { return TT.generation8; }
-
 TTProbeResult tt_probe(Key key) {
     // Use the low 21 bits as the key inside the cluster; the high bits already
     // chose the cluster. TT.table always points at a real table — the one-cluster

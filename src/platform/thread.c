@@ -140,8 +140,6 @@ void *thread_worker(const Thread *t) { return t->worker; }
 
 void thread_set_worker(Thread *t, void *worker) { t->worker = worker; }
 
-size_t thread_index(const Thread *t) { return t->idx; }
-
 bool thread_set_affinity(const size_t *cpus, size_t count) {
     if (cpus == nullptr || count == 0)
         return false;

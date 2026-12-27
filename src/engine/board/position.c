@@ -62,11 +62,9 @@ static void toggle_aux_keys(StateInfo *st, Piece pc, Square sq) {
         #error "MCFISH_NO_THREAT_RECORD requires MCFISH_ACC_REFRESH_ONLY: the record is read"
     #endif
     #define THREATS_RECORD_RAY(...) ((void) 0)
-    #define THREATS_RECORD_NO_RAY(...) ((void) 0)
     #define THREATS_RECORD_NO_RAY_AT(...) ((void) 0)
 #else
     #define THREATS_RECORD_RAY(...) threats_update_piece_ray(__VA_ARGS__)
-    #define THREATS_RECORD_NO_RAY(...) threats_update_piece_no_ray(__VA_ARGS__)
     #define THREATS_RECORD_NO_RAY_AT(...) threats_update_piece_no_ray_at(__VA_ARGS__)
     // At avx512icl a move and a swap record in ray space, through their own entry points
     // (threats.h). The ablation keeps the scalar flow, whose recording it compiles out.

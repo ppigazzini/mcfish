@@ -311,8 +311,6 @@ static void close_net_file(NetFile *f) {
 }
 
 static void load_user_net(const char *dir, size_t dir_len, const char *name, size_t name_len) {
-    nnue_mark_initialized();
-
     // Concatenate with no separator, as upstream does: the root directory already
     // carries its trailing separator.
     char *path = malloc(dir_len + name_len + 1);
@@ -338,8 +336,6 @@ static void load_user_net(const char *dir, size_t dir_len, const char *name, siz
 // fall through to the on-disk candidates. The branch is kept so the candidate
 // order matches upstream's.
 static void load_internal(void) {
-    nnue_mark_initialized();
-
     static constexpr uint8_t EmbeddedStub[1] = { 0 };
     (void) load_network_bytes(EmbeddedStub, sizeof EmbeddedStub, NETWORK_DEFAULT_EVAL_FILE_NAME,
                               sizeof(NETWORK_DEFAULT_EVAL_FILE_NAME) - 1);

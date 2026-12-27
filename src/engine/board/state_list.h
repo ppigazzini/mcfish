@@ -47,35 +47,4 @@ StateInfo *state_list_reset(StateList *list);
 // leaving the list unchanged.
 [[nodiscard]] StateInfo *state_list_push(StateList *list);
 
-// Return the address of the most recently appended StateInfo. Undefined on an
-// empty list, which only a moved-out list can be.
-StateInfo *state_list_back(const StateList *list);
-
-bool state_list_has_states(const StateList *list);
-size_t state_list_len(const StateList *list);
-
-// Hold a StateList with MOVE semantics: `pending_states_move_out` hands ownership
-// to the search and NULLs the wrapper, so a later destroy frees nothing. This is
-// the handoff the `position` command relies on — the chain is built before the
-// search starts and must outlive the builder.
-typedef struct PendingStateStorage PendingStateStorage;
-
-[[nodiscard]] PendingStateStorage *pending_states_create(void);
-
-// Free the wrapper, and the list it still owns if it was never moved out. Accept nullptr.
-void pending_states_destroy(PendingStateStorage *storage);
-
-// Drop to a single fresh root and return its address. Re-create the list if it was
-// moved out. Return nullptr on failure.
-[[nodiscard]] StateInfo *pending_states_reset(PendingStateStorage *storage);
-
-// Append one StateInfo. Return nullptr on failure, or if the list was moved out.
-[[nodiscard]] StateInfo *pending_states_push(PendingStateStorage *storage);
-
-bool pending_states_has_states(const PendingStateStorage *storage);
-
-// Transfer the list to the caller and null the wrapper. Return nullptr if it was
-// already moved out. The caller becomes responsible for `state_list_destroy`.
-[[nodiscard]] StateList *pending_states_move_out(PendingStateStorage *storage);
-
 #endif  // MCFISH_STATE_LIST_H

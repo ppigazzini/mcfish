@@ -121,21 +121,6 @@ uint64_t nnue_bb_king_attack(unsigned square) {
     return bitboard;
 }
 
-uint64_t nnue_bb_attacks(uint8_t piece_type, unsigned square, uint64_t occupied) {
-    switch (piece_type) {
-    case NNUE_BB_KNIGHT :
-        return nnue_bb_knight_attack(square);
-    case NNUE_BB_BISHOP :
-        return nnue_bb_sliding_attack(NNUE_BB_BISHOP, square, occupied);
-    case NNUE_BB_ROOK :
-        return nnue_bb_sliding_attack(NNUE_BB_ROOK, square, occupied);
-    case NNUE_BB_QUEEN :
-        return nnue_bb_sliding_attack(NNUE_BB_QUEEN, square, occupied);
-    default :
-        return 0;
-    }
-}
-
 uint64_t nnue_bb_pseudo_attacks(uint8_t piece_type, unsigned square) {
     switch (piece_type) {
     case NNUE_BB_KNIGHT :

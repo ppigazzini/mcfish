@@ -187,9 +187,6 @@ void tt_clear(void);
 // the bound or is-PV bits (tt.cpp:240). Call once per root search.
 void tt_new_search(void);
 
-// Report the age entries are written with (tt.cpp:247).
-uint8_t tt_generation(void);
-
 // Pack pv, bound and generation into gen_bound8 (tt.cpp:55). The generation takes
 // the low bits so a wrapping increment never disturbs the two above it.
 enum : uint8_t {

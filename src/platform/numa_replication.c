@@ -117,10 +117,6 @@ bool numa_context_set_from_string(NumaReplicationContext *ctx, const char *s, si
 
 size_t numa_context_node_count(const NumaReplicationContext *ctx) { return ctx->config.node_count; }
 
-size_t numa_context_cpus_in_node(const NumaReplicationContext *ctx, size_t node) {
-    return numa_config_num_cpus_in_node(&ctx->config, node);
-}
-
 bool numa_suggests_binding_threads(const NumaReplicationContext *ctx, size_t num_threads) {
     return numa_config_suggests_binding_threads(&ctx->config, num_threads);
 }

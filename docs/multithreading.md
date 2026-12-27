@@ -260,14 +260,6 @@ a wider accumulator would move the ties and hand a different node to a thread.
   change re-partitions the threads without re-replicating any weights. On a
   single-node host that is the whole of the difference; on a multi-node one every
   worker reads the net from the node that loaded it.
-- **`numa_config_string` has no caller.** It renders the process affinity mask
-  rather than the bound topology — the shape `Available processors: …` used to
-  report before the fix that wired `numa_config_to_string`/
-  `worker_pool_numa_config_string` in above. It is dead code now, superseded
-  rather than merely unwired; nothing should come to call it.
-- **`page_alloc_set` has no unit test.** `test_page_allocator` covers the two
-  allocator surfaces and the mapping count (platform.md), but not the hook
-  that replaces them.
 - **No test constructs a `SearchWorker`.** The pool churn test covers
   `thread.c` / `thread_pool.c` / `thread_runtime.c`; the worker set, the shared
   banks and the vote are covered only by `tsan-search` and by the multi-thread

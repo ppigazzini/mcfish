@@ -72,7 +72,6 @@ void thread_join(Thread *t);
 
 void *thread_worker(const Thread *t);
 void thread_set_worker(Thread *t, void *worker);
-size_t thread_index(const Thread *t);
 
 // Confine the CALLING thread to the given CPU indices. Return false when the host refuses
 // -- a restricted cgroup, a seccomp filter, an index outside the mask -- in which case the

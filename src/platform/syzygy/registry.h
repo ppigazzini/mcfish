@@ -68,7 +68,6 @@ void registry_init(const char *path, size_t path_len);
 bool registry_ready(void);
 
 size_t registry_max_cardinality(void);
-size_t registry_discovered_max(void);
 size_t registry_found_wdl(void);
 size_t registry_found_dtz(void);
 

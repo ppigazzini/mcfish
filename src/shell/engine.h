@@ -69,10 +69,6 @@ void engine_new_game(void);
 // during a search.
 void engine_go(const SearchLimits *limits);
 
-// Block until the running search, if any, has finished. Call before teardown so the
-// TT and net are not freed under a search thread still reading them.
-void engine_wait(void);
-
 // End a running search for `quit`/EOF/teardown: stop it only if it is unbounded
 // (infinite/ponder), otherwise wait it out, then drain. A bounded `go depth N` before
 // `quit` still completes; an infinite one cannot hang the exit.

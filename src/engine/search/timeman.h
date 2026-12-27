@@ -8,11 +8,8 @@
 // into that record and stores the result, so the formulas stay testable without a
 // running search.
 //
-// Nothing here reads the clock per node. timeman_elapsed_time is the single clock
-// read, and the caller decides how often to make it; in `nodes as time` mode
-// timeman_elapsed reads no clock at all. That is what keeps a fixed-depth run
-// reproducible regardless of machine speed, so callers must keep the elapsed
-// queries on a node-count checkpoint rather than in the recursion.
+// Nothing here reads the clock. Callers read it on a node-count checkpoint, never in
+// the recursion: that is what keeps a fixed-depth run reproducible at any machine speed.
 //
 // available_nodes is -1 until the first init of a `nodes as time` game and is
 // carried across moves; timeman_clear resets it, and both budget bounds, at the
@@ -103,18 +100,5 @@ void timeman_clear(TimeManagement *tm);
 // Spend NODES from the `nodes as time` budget, never below zero. Callers pass the
 // nodes searched less this move's increment, matching upstream.
 void timeman_advance_nodes_time(TimeManagement *tm, int64_t nodes);
-
-TimePoint timeman_optimum(const TimeManagement *tm);
-TimePoint timeman_maximum(const TimeManagement *tm);
-
-// Return the milliseconds since the search started. This is the only clock read
-// in the module.
-TimePoint timeman_elapsed_time(const TimeManagement *tm);
-
-// Return elapsed budget in whichever unit this search is spending: nodes in
-// `nodes as time` mode, milliseconds otherwise. NODES_SEARCHED is evaluated by
-// the caller either way, where upstream passes a closure to avoid it — a cost,
-// not a behaviour, difference.
-TimePoint timeman_elapsed(const TimeManagement *tm, uint64_t nodes_searched);
 
 #endif  // MCFISH_TIMEMAN_H

@@ -32,17 +32,6 @@ enum { LargePageSize = 2 * 1024 * 1024 };
 // index is skewed relative to the page it lives in.
 enum { PayloadOffset = 64 };
 
-void *std_aligned_alloc(size_t alignment, size_t size) {
-    void *mem = nullptr;
-
-    if (posix_memalign(&mem, alignment, size) != 0)
-        return nullptr;
-
-    return mem;
-}
-
-void std_aligned_free(void *ptr) { free(ptr); }
-
 size_t large_page_size(void) { return (size_t) LargePageSize; }
 
 // Count the mappings this file is holding: incremented on every successful map below,
@@ -52,7 +41,7 @@ size_t large_page_size(void) { return (size_t) LargePageSize; }
 // Neither leak checker in this tree tracks an anonymous mapping. LeakSanitizer walks the
 // malloc heap, and valgrind's memcheck reports a definite leak only for allocations it
 // intercepts -- so a `page_free` that does nothing is invisible to both. That is measured,
-// not assumed: with `page_free_default` reduced to `(void) ptr;`, `./build.sh test` and
+// not assumed: with `page_free` reduced to `(void) ptr;`, `./build.sh test` and
 // `tools/valgrind.sh` both pass, and so does the whole of `./build.sh parity` -- twenty
 // gates green over a build that never releases an arena.
 //
@@ -160,18 +149,6 @@ bool has_large_pages(void) {
 #endif
 }
 
-static void *page_alloc_default(size_t size) { return map_large_aligned(size); }
+void *page_alloc(size_t size) { return map_large_aligned(size); }
 
-static void page_free_default(void *ptr) { unmap_large_aligned(ptr); }
-
-static void *(*PageAllocHook)(size_t size) = page_alloc_default;
-static void (*PageFreeHook)(void *ptr) = page_free_default;
-
-void *page_alloc(size_t size) { return PageAllocHook(size); }
-
-void page_free(void *ptr) { PageFreeHook(ptr); }
-
-void page_alloc_set(void *(*alloc_fn)(size_t size), void (*free_fn)(void *ptr)) {
-    PageAllocHook = alloc_fn != nullptr ? alloc_fn : page_alloc_default;
-    PageFreeHook = free_fn != nullptr ? free_fn : page_free_default;
-}
+void page_free(void *ptr) { unmap_large_aligned(ptr); }

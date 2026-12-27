@@ -7,24 +7,6 @@
 
 #include <string.h>
 
-const size_t NnuePackusEpi16OrderSse41[8] = { 0, 1, 2, 3, 4, 5, 6, 7 };
-
-void nnue_permute_blocks(uint8_t *data,
-                         size_t data_len,
-                         size_t block_size,
-                         const size_t *order,
-                         size_t order_len,
-                         uint8_t *scratch) {
-    const size_t chunk = block_size * order_len;
-    if (chunk == 0 || data_len % chunk != 0)
-        return;
-    for (size_t i = 0; i < data_len; i += chunk) {
-        uint8_t *values = data + i;
-        for (size_t j = 0; j < order_len; ++j)
-            memcpy(scratch + j * block_size, values + order[j] * block_size, block_size);
-        memcpy(values, scratch, chunk);
-    }
-}
 
 // Read COUNT little-endian int16 values from BLOB into OUT, the plain section
 // upstream's read_little_endian reads: no framing, no length of its own, so the only

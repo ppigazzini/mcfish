@@ -683,7 +683,7 @@ another, which is why each row names the tier at all.
 | a non-null fallback singleton instead of a null test | the one-cluster fallback in [`tt.c`](../src/engine/search/tt.c) | probe, prefetch and save carry no null test, because a table always exists | native −0.06% |
 | block scope around a large local | the picker in [`search_qsearch.c`](../src/engine/search/search_qsearch.c) | stack colouring overlays the slot with the buffer that follows it | the frame carries one picker, not two; instructions flat — the win is per-ply stack stride |
 | a plain-typed view over `_Atomic` storage in a provably exclusive phase | `history_clear` | *[An `_Atomic` store silently de-vectorizes a hot loop](#an-_atomic-store-silently-de-vectorizes-a-hot-loop)* | figures in that section |
-| align the arena **payload**, not the mapping | `page_alloc_default` in [`memory.c`](../src/platform/memory.c) | a size header past the mmap base destroys 2 MiB alignment, and transparent huge pages need an aligned start | vnni512 PGO, spine harness intra-engine 0.955 |
+| align the arena **payload**, not the mapping | `map_large_aligned` in [`memory.c`](../src/platform/memory.c) | a size header past the mmap base destroys 2 MiB alignment, and transparent huge pages need an aligned start | vnni512 PGO, spine harness intra-engine 0.955 |
 
 None of them is allowed to move behaviour: `./build.sh signature` holds the anchor
 and `./build.sh arch-determinism` holds every tier the host can execute, which is

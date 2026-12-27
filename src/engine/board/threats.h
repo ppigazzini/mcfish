@@ -48,11 +48,6 @@
 // Call once, after attacks_init and before any position exists.
 void threats_init(void);
 
-// Return the ray pass of S1 through S2: from s1's empty-board attacks along the line,
-// the squares at or beyond s2, with s1 removed from the occupancy. Zero when the
-// two squares are not aligned.
-Bitboard ray_pass_bb(Square s1, Square s2);
-
 // Append to DTS every threat pair that PC on S creates (PUT_PIECE) or destroys.
 //
 // Call this with POS already holding the OTHER side of the transition: for a
@@ -76,9 +71,6 @@ Bitboard ray_pass_bb(Square s1, Square s2);
 // pass `from | to` for the two halves of a piece move, so the piece's own vacated
 // and occupied squares do not register as a discovery, and all-ones otherwise.
 void threats_update_piece_ray(
-  const Position *pos, Piece pc, bool put_piece, Square s, DirtyThreats *dts, Bitboard no_rays);
-
-void threats_update_piece_no_ray(
   const Position *pos, Piece pc, bool put_piece, Square s, DirtyThreats *dts, Bitboard no_rays);
 
 // The no-ray scan with the slider pair supplied. The one caller that scans a square TWICE

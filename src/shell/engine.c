@@ -174,11 +174,6 @@ void engine_go(const SearchLimits *limits) {
     search_go_start(&Pos, limits);
 }
 
-// Block until the running search, if any, has finished. The UCI `quit` path and every
-// teardown wait here first, so nothing frees the TT or net out from under a search
-// thread still reading them.
-void engine_wait(void) { search_wait(); }
-
 // End a running search for `quit`/EOF/teardown. Stop it only if it is unbounded
 // (infinite/ponder) -- otherwise wait it out, so a bounded `go depth N` typed right
 // before `quit` still completes and prints its full line. Always drain before

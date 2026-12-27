@@ -99,10 +99,6 @@ uint64_t nnue_bb_sliding_attack(uint8_t piece_type, unsigned square, uint64_t oc
 uint64_t nnue_bb_knight_attack(unsigned square);
 uint64_t nnue_bb_king_attack(unsigned square);
 
-// Return PIECE_TYPE's attack set from SQUARE given OCCUPIED. Knights ignore OCCUPIED;
-// pawns and kings return 0, which is what the threat indexer's callers rely on.
-uint64_t nnue_bb_attacks(uint8_t piece_type, unsigned square, uint64_t occupied);
-
 // Return PIECE_TYPE's attack set from SQUARE on an empty board.
 uint64_t nnue_bb_pseudo_attacks(uint8_t piece_type, unsigned square);
 

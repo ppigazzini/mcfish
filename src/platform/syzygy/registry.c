@@ -131,7 +131,6 @@ uint64_t syzygy_material_key(const int counts[static 16]) {
 
 bool registry_ready(void) { return Registry_ready; }
 size_t registry_max_cardinality(void) { return MaxCard; }
-size_t registry_discovered_max(void) { return MaxCard; }
 size_t registry_found_wdl(void) { return FoundWdl; }
 size_t registry_found_dtz(void) { return FoundDtz; }
 

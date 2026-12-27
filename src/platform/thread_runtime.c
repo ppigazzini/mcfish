@@ -20,6 +20,4 @@ void condition_destroy(Condition *cv) { (void) pthread_cond_destroy(&cv->handle)
 
 void condition_wait(Condition *cv, Mutex *m) { (void) pthread_cond_wait(&cv->handle, &m->handle); }
 
-void condition_signal(Condition *cv) { (void) pthread_cond_signal(&cv->handle); }
-
 void condition_broadcast(Condition *cv) { (void) pthread_cond_broadcast(&cv->handle); }

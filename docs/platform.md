@@ -86,12 +86,10 @@ header words (mapping base and length) immediately ahead of it, so `page_free` n
 neither a size from the caller nor a fixed offset back to the mapping. The `madvise`
 covers the aligned payload, which is the region the kernel can actually promote.
 
-**Both surfaces map their blocks, and that took a gate away.** `page_alloc` has
-always been mmap-backed; `aligned_large_pages_alloc` served its blocks from
-`posix_memalign` until upstream `7ab49b9b` moved off the malloc arena for the NUMA
-reason (an arena outlives the thread that made it and can be handed to a thread bound
-elsewhere), and this port followed. The cost is that **neither leak checker in this
-tree can see either surface**: LeakSanitizer walks the malloc heap and valgrind's
+**Both surfaces map their blocks, and that takes a gate away.** A malloc arena
+outlives the thread that made it and can be handed to a thread bound to another node,
+so neither surface uses one, as upstream does not since `7ab49b9b`. The cost is that
+**neither leak checker in this tree can see either surface**: LeakSanitizer walks the malloc heap and valgrind's
 memcheck reports a definite leak only for allocations it intercepts, so an anonymous
 mapping is outside both.
 

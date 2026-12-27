@@ -29,16 +29,9 @@ typedef enum : uint8_t {
 
 // ---- loaded-net identity -----------------------------------------------------
 
-void nnue_mark_initialized(void);
-bool nnue_is_initialized(void);
-
 // Record the name of the net just loaded, truncated to the fixed 256-byte buffer, as
 // the EvalFile option itself is.
 void nnue_set_loaded_state(const char *current, size_t current_len);
-
-// Return the loaded net's name, NUL-terminated for printing; *LEN, when non-null,
-// receives the byte length.
-const char *nnue_nn_current(size_t *len);
 
 // Report whether the loaded net's name equals TARGET.
 bool nnue_equal_current_name(const char *target, size_t target_len);

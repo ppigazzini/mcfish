@@ -19,9 +19,7 @@
 
 #define NNUE_NAME_MAX 256
 
-// Track the loaded-net identity: the current EvalFile name and the initialized
-// flag. The load path owns these.
-static bool NnInitialized = false;
+// Name the net in memory, as EvalFile spells it. The load path owns it.
 static char NnCurrent[NNUE_NAME_MAX + 1];
 static size_t NnCurrentLen = 0;
 
@@ -85,21 +83,11 @@ static uint8_t *aligned_uninit(size_t n) {
     return block;
 }
 
-void nnue_mark_initialized(void) { NnInitialized = true; }
-
-bool nnue_is_initialized(void) { return NnInitialized; }
-
 void nnue_set_loaded_state(const char *current, size_t current_len) {
     const size_t cl = current_len < NNUE_NAME_MAX ? current_len : NNUE_NAME_MAX;
     memcpy(NnCurrent, current, cl);
     NnCurrent[cl] = '\0';
     NnCurrentLen = cl;
-}
-
-const char *nnue_nn_current(size_t *len) {
-    if (len != nullptr)
-        *len = NnCurrentLen;
-    return NnCurrent;
 }
 
 bool nnue_equal_current_name(const char *target, size_t target_len) {
@@ -158,7 +146,6 @@ void nnue_weight_storage_free(void) {
         }
     }
     LayerStackTable = (NnueLayerStackTable) { 0 };
-    NnInitialized = false;
     NnCurrent[0] = '\0';
     NnCurrentLen = 0;
 }

@@ -85,10 +85,3 @@ bool syzygy_option_set(const char *name, const char *value) {
     }
     return false;
 }
-
-void syzygy_option_print(void) {
-    printf("option name SyzygyPath type string default <empty>\n");
-    printf("option name SyzygyProbeDepth type spin default 1 min 1 max 100\n");
-    printf("option name Syzygy50MoveRule type check default true\n");
-    printf("option name SyzygyProbeLimit type spin default 7 min 0 max 7\n");
-}

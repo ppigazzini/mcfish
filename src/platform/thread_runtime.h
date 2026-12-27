@@ -37,8 +37,6 @@ void condition_destroy(Condition *cv);
 // re-test its predicate on return: a wakeup here carries no promise about the predicate.
 void condition_wait(Condition *cv, Mutex *m);
 
-// Wake one waiter / every waiter. Safe to call with or without the mutex held.
-void condition_signal(Condition *cv);
 void condition_broadcast(Condition *cv);
 
 // The atomics the pool shares with the search live in the ENGINE zone -- they are

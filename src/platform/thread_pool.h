@@ -12,8 +12,7 @@
 // reaches into the search zone. The pool owns the Thread objects; the builder owns
 // whatever it hangs off each thread's `worker` slot and takes it back through `destroy`.
 //
-// Upstream: thread.cpp:152 (ThreadPool::set clears boundThreadToNumaNode at :162),
-// thread.cpp:188 (and assigns it further down), thread.cpp:254 (clear), thread.cpp:406
+// Upstream: thread.cpp:159 (ThreadPool::set), thread.cpp:257 (clear), thread.cpp:395
 // (start_searching).
 
 #ifndef MCFISH_THREAD_POOL_H
@@ -60,10 +59,6 @@ typedef struct {
     Thread **threads;
     size_t thread_count;
 
-    // Hold one NUMA node index per thread when binding is in effect, empty otherwise.
-    size_t *bound_nodes;
-    size_t bound_count;
-
     ThreadBuilder builder;
 
     // Share these two with the search. Sequentially consistent (see thread_runtime.h):
@@ -79,9 +74,7 @@ size_t next_power_of_two(uint64_t count);
 
 void thread_pool_init(ThreadPool *pool);
 
-// Build COUNT threads and attach a Worker to each. Clear any previous pool first, along
-// with the bound-node vector -- upstream clears it in set() and assigns it further down
-// (thread.cpp:162, thread.cpp:188), so an assignment made before set() is silently undone.
+// Build COUNT threads and attach a Worker to each. Clear any previous pool first.
 //
 // Pass NUMA_CTX and BIND_NODES together to bind: each thread confines itself to
 // BIND_NODES[i]'s CPUs before its Worker is built. Pass either as null to leave every
@@ -93,8 +86,8 @@ void thread_pool_init(ThreadPool *pool);
                                    const NumaReplicationContext *numa_ctx,
                                    const size_t *bind_nodes);
 
-// Wait for every in-flight job, join and free every thread, and release the bound vector.
-// Idempotent, and safe on a zeroed pool.
+// Wait for every in-flight job, then join and free every thread. Idempotent, and safe on a
+// zeroed pool.
 void thread_pool_clear(ThreadPool *pool);
 
 size_t thread_pool_num_threads(const ThreadPool *pool);
@@ -116,15 +109,6 @@ void thread_pool_wait_from(ThreadPool *pool, size_t first);
 void thread_pool_set_stop(ThreadPool *pool, bool value);
 bool thread_pool_stopped(const ThreadPool *pool);
 void thread_pool_set_increase_depth(ThreadPool *pool, bool value);
-bool thread_pool_increase_depth(const ThreadPool *pool);
-
-// Replace the bound-node vector. Free any prior buffer on every reassign; pass null or a
-// zero count to clear. Return false on OOM, leaving the vector empty.
-[[nodiscard]] bool
-thread_pool_bound_nodes_assign(ThreadPool *pool, const size_t *nodes, size_t count);
-
-size_t thread_pool_bound_count(const ThreadPool *pool);
-size_t thread_pool_bound_at(const ThreadPool *pool, size_t index);
 
 // Rebuild the pool for REQUESTED threads under POLICY: decide whether to bind, distribute
 // the threads across nodes, rebuild the shared history banks one per occupied node, then

@@ -252,8 +252,8 @@ pool's shared stop flag (the cross-thread protocol described in
 [platform.md](platform.md)) and the search thread ends and emits its
 `bestmove`. So `go infinite` now has an interruption path and terminates on `stop`.
 
-Every **other** command drains the running search first (`engine_wait` at the top of
-`execute`, before the dispatch). A command either mutates state the search reads
+Every **other** command drains the running search first (`engine_end_search` at the
+top of `execute`, before the dispatch). A command either mutates state the search reads
 (`position`, `setoption`, `ucinewgame`) or prints output that must land after the
 search's lines (`d`, `eval`, the net banner `go` itself prints), so it waits the
 search out rather than racing it — which also keeps a batch of back-to-back `go`

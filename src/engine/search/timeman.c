@@ -1,7 +1,5 @@
 #include "timeman.h"
 
-#include "time_source.h"
-
 #include <math.h>
 
 // Mirror std::min / std::max exactly rather than calling fmin / fmax: the two
@@ -164,15 +162,4 @@ void timeman_clear(TimeManagement *tm) {
 
 void timeman_advance_nodes_time(TimeManagement *tm, int64_t nodes) {
     tm->available_nodes = i_max((int64_t) 0, tm->available_nodes - nodes);
-}
-
-TimePoint timeman_optimum(const TimeManagement *tm) { return tm->optimum_time; }
-TimePoint timeman_maximum(const TimeManagement *tm) { return tm->maximum_time; }
-
-TimePoint timeman_elapsed_time(const TimeManagement *tm) {
-    return (TimePoint) TimeNowMs() - tm->start_time;
-}
-
-TimePoint timeman_elapsed(const TimeManagement *tm, uint64_t nodes_searched) {
-    return tm->use_nodes_time ? (TimePoint) nodes_searched : timeman_elapsed_time(tm);
 }
