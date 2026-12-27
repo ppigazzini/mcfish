@@ -174,8 +174,7 @@ static int64_t vote_for(Move m, int32_t min_score) {
 }
 
 static bool is_decisive_exact(const RootMove *rm) {
-    return rm->score != -VALUE_INFINITE && value_is_decisive((Value) rm->score)
-        && !root_move_is_inexact(rm);
+    return value_is_decisive((Value) rm->score) && !root_move_is_inexact(rm);
 }
 
 SearchWorker *search_worker_best(void) {
@@ -212,7 +211,7 @@ SearchWorker *search_worker_best(void) {
             if (new_decisive && llabs(new_rm->score) > llabs(best_rm->score))
                 best = cand;
         } else if (new_decisive
-                   || (!value_is_loss((Value) new_rm->score)
+                   || (new_rm->score > VALUE_TB_LOSS_IN_MAX_PLY
                        && (new_vote > best_vote
                            || (new_vote == best_vote && new_rm->pv.length > best_rm->pv.length)))) {
             best = cand;

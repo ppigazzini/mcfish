@@ -218,7 +218,7 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
             }
             if (pos->st->rule50 < 96) {
                 if (depth >= 7 && tt_move != MOVE_NONE && pos_legal(pos, tt_move)
-                    && !value_is_decisive(tt_value)) {
+                    && value_is_undecided(tt_value)) {
                     pos_do_move(pos, tt_move, &st, search_gives_check(pos, tt_move),
                                 &pos->scratch_dp, &pos->scratch_dts, nullptr);
                     const Key next_key = adjust_key50(pos);
@@ -322,7 +322,7 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
         // Step 9. Prune by futility.
         // The depth condition is important for mate finding. It shouldn't be tuned.
         if (!ss->tt_pv && depth < (seek_mate ? 6 : 19) && eval >= beta
-            && (tt_move == MOVE_NONE || tt_capture) && !value_is_loss(beta)
+            && (tt_move == MOVE_NONE || tt_capture) && beta > VALUE_TB_LOSS_IN_MAX_PLY
             && !value_is_win(eval)) {
             const int fm =
               futility_margin(depth, ss->tt_hit, improving, opponent_worsening, correction_value);
@@ -376,7 +376,7 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
 
         // Step 12. Run ProbCut.
         const int pc_beta = probcut_beta(beta, improving);
-        if (depth >= 3 && !value_is_decisive(beta)
+        if (depth >= 3 && value_is_undecided(beta)
             && !(value_is_valid(tt_value) && tt_value < pc_beta)) {
             MovePicker mp;
             movepick_init_probcut(&mp, pos, h, tt_move, pc_beta - ss->static_eval);
@@ -399,7 +399,7 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
                 if (value >= pc_beta) {
                     search_tt_save(writer, pos_key, search_value_to_tt(value, ss->ply), ss->tt_pv,
                                    BOUND_LOWER, probcut_depth + 1, move, unadjusted_static_eval);
-                    if (!value_is_decisive(value))
+                    if (value_is_undecided(value))
                         return (Value) (value - (pc_beta - beta));
                 }
             }
@@ -410,7 +410,7 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
     // Step 13. Apply the deep-ProbCut TT idea.
     const int pc_beta_deep = probcut_beta_deep(beta);
     if ((tt_bound_v & BOUND_LOWER) != 0 && tt_depth >= depth - 4 && tt_value >= pc_beta_deep
-        && !value_is_decisive(beta) && value_is_valid(tt_value) && !value_is_decisive(tt_value)
+        && value_is_undecided(beta) && value_is_valid(tt_value) && value_is_undecided(tt_value)
         && !seek_mate)
         return (Value) pc_beta_deep;
 
@@ -471,7 +471,8 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
             r += 958;
 
         // Step 15. Prune at shallow depth.
-        if (!root_node && pos_non_pawn_material(pos, us) != 0 && !value_is_loss(best_value)) {
+        if (!root_node && pos_non_pawn_material(pos, us) != 0
+            && best_value > VALUE_TB_LOSS_IN_MAX_PLY) {
             if (move_count >= move_count_limit(depth, improving))
                 movepick_skip_quiets(&mp);
             int lmr_depth = new_depth - r / 1024;
@@ -521,7 +522,7 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
         // Step 16. Extend (singular).
         if (!root_node && move == tt_move && excluded_move == MOVE_NONE
             && depth >= 6 + (int) ss->tt_pv && value_is_valid(tt_value)
-            && !value_is_decisive(tt_value) && (tt_bound_v & BOUND_LOWER) != 0
+            && value_is_undecided(tt_value) && (tt_bound_v & BOUND_LOWER) != 0
             && tt_depth >= depth - 3 && !is_shuffling(pos, ss, move) && !seek_mate) {
             const int sb = singular_beta(tt_value, ss->tt_pv && !pv_node, depth);
             const int singular_depth = new_depth / 2;
@@ -538,7 +539,7 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
                 extension =
                   1 + (int) (value < sb - double_margin) + (int) (value < sb - triple_margin);
                 depth += 1;
-            } else if (value >= beta && !value_is_decisive(value)) {
+            } else if (value >= beta && value_is_undecided(value)) {
                 tt_move_history_update(h, tt_move_history_depth_bonus(depth));
 
                 if (!ss->in_check && value > ss->static_eval) {
@@ -594,7 +595,7 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
 
             // Skip a decisive alpha: the gap is a mate distance there, not an
             // evaluation difference, so scaling a reduction by it means nothing.
-            if (!capture && !value_is_decisive(alpha))
+            if (!capture && value_is_undecided(alpha))
                 r += lmr_alpha_gap_reduction(alpha, eval);
 
             if (all_node)
@@ -647,7 +648,7 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
             // as before.
             if (root_node
                 || (move == tt_move
-                    && ((value_is_valid(tt_value) && value_is_decisive(tt_value) && tt_depth > 0)
+                    && ((value_is_valid(tt_value) && !value_is_undecided(tt_value) && tt_depth > 0)
                         || tt_depth > 1)))
                 new_depth = new_depth > 1 ? new_depth : 1;
             value = (Value) -search_node_pv(ctx, pos, ss + 1, -beta, -alpha, new_depth, false);
@@ -683,7 +684,7 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
                     pv_update(ss->pv, move, (ss + 1)->pv);
                 if (value < beta) {
                     // Reduce the other moves once one has improved the score.
-                    if (depth > 3 && depth < 12 && !value_is_decisive(value))
+                    if (depth > 3 && depth < 12 && value_is_undecided(value))
                         depth -= 3;
                     assert(depth > 0);
                     alpha = value;

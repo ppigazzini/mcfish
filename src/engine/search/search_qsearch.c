@@ -125,7 +125,7 @@ __attribute__((always_inline)) static inline Value qsearch_node_impl(
         if (best_value >= beta) {
             // Never decisive here: it is the clamped static eval, or a TT value
             // that passed the non-decisive test above (search.cpp:1782).
-            assert(!value_is_decisive(best_value));
+            assert(value_is_undecided(best_value));
             best_value = qsearch_stand_pat_blend(best_value, beta);
             if (!ss->tt_hit)
                 search_tt_save(writer, pos_key, VALUE_NONE, false, BOUND_NONE, DEPTH_UNSEARCHED,
@@ -161,8 +161,9 @@ __attribute__((always_inline)) static inline Value qsearch_node_impl(
             move_count += 1;
 
             // Step 6. Prune.
-            if (!value_is_loss(best_value)) {
-                if (!gc && (int) move_to(move) != prev_sq && !value_is_loss(futility_base)) {
+            if (best_value > VALUE_TB_LOSS_IN_MAX_PLY) {
+                if (!gc && (int) move_to(move) != prev_sq
+                    && futility_base > VALUE_TB_LOSS_IN_MAX_PLY) {
                     if (move_count > 2)
                         continue;
                     const int futility_value =
@@ -229,7 +230,7 @@ __attribute__((always_inline)) static inline Value qsearch_node_impl(
         }
     }
 
-    if (!value_is_decisive(best_value) && best_value > beta)
+    if (value_is_undecided(best_value) && best_value > beta)
         best_value = qsearch_fail_high_blend(best_value, beta);
 
     // Step 10. Save to the transposition table.

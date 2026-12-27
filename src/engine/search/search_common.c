@@ -106,14 +106,14 @@ Value search_value_draw(uint64_t nodes) {
 Value search_value_to_tt(Value v, int ply) {
     if (value_is_win(v))
         return (Value) (v + ply);
-    if (value_is_loss(v))
+    if (v <= VALUE_TB_LOSS_IN_MAX_PLY)
         return (Value) (v - ply);
     return v;
 }
 
 Value search_value_from_tt(Value v, int ply, int r50c) {
     // Test the common case first: VALUE_NONE is outside this range too.
-    if (v > VALUE_TB_LOSS_IN_MAX_PLY && v < VALUE_TB_WIN_IN_MAX_PLY)
+    if (value_is_undecided(v))
         return v;
 
     if (!value_is_valid(v))
@@ -131,7 +131,7 @@ Value search_value_from_tt(Value v, int ply, int r50c) {
     }
 
     // Handle a TB loss or worse.
-    if (value_is_mated(v) && VALUE_MATE + v > 100 - r50c)
+    if (v <= VALUE_MATED_IN_MAX_PLY && VALUE_MATE + v > 100 - r50c)
         return (Value) (VALUE_TB_LOSS_IN_MAX_PLY + 1);
     if (VALUE_TB + v > 100 - r50c)
         return (Value) (VALUE_TB_LOSS_IN_MAX_PLY + 1);

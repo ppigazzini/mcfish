@@ -58,7 +58,9 @@ extern const int32_t PieceValueByPiece[PIECE_NB];
 
 static inline bool value_is_valid(Value v) { return v != VALUE_NONE; }
 static inline bool value_is_mate(Value v) { return v >= VALUE_MATE_IN_MAX_PLY; }
-static inline bool value_is_mated(Value v) { return v <= VALUE_MATED_IN_MAX_PLY; }
+static inline bool value_is_mated(Value v) {
+    return v != -VALUE_INFINITE && v <= VALUE_MATED_IN_MAX_PLY;
+}
 
 // Score a draw off the low bits of the node count, so repeated draw scores in one
 // tree are not all identical and cannot form a stable cycle.

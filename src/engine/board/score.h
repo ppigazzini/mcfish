@@ -50,7 +50,15 @@ ScoreClass score_classify(int32_t value,
                           int32_t value_mate);
 
 static inline bool value_is_win(Value v) { return v >= VALUE_TB_WIN_IN_MAX_PLY; }
-static inline bool value_is_loss(Value v) { return v <= VALUE_TB_LOSS_IN_MAX_PLY; }
+static inline bool value_is_loss(Value v) {
+    return v != -VALUE_INFINITE && v <= VALUE_TB_LOSS_IN_MAX_PLY;
+}
 static inline bool value_is_decisive(Value v) { return value_is_win(v) || value_is_loss(v); }
+
+// Tell whether V is neither decisive nor infinite, as one range check. Upstream spells the
+// infinities out beside !is_decisive(), two more comparisons on the hot paths.
+static inline bool value_is_undecided(Value v) {
+    return v > VALUE_TB_LOSS_IN_MAX_PLY && v < VALUE_TB_WIN_IN_MAX_PLY;
+}
 
 #endif  // MCFISH_SCORE_H

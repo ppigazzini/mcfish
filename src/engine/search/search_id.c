@@ -421,8 +421,7 @@ bool iterative_deepening(SearchCtx *ctx, SearchIdState *id) {
         const int32_t abs_last =
           last_best_move_score < 0 ? -last_best_move_score : last_best_move_score;
         const bool forgotten_mate =
-          last_best_move_score != -VALUE_INFINITE
-          && (value_is_mate(last_best_move_score) || value_is_mated(last_best_move_score))
+          (value_is_mate(last_best_move_score) || value_is_mated(last_best_move_score))
           && (abs_rm0 < abs_last || root_move_is_inexact(&ctx->root_moves[0]));
 
         if (!stopped) {
@@ -566,8 +565,7 @@ bool iterative_deepening(SearchCtx *ctx, SearchIdState *id) {
                 // those are a loss below the best (search.cpp:650-668, upstream
                 // ee8891730).
                 if (rm->score == -VALUE_INFINITE) {
-                    if (rm->previous_score != -VALUE_INFINITE && value_is_loss(rm->previous_score)
-                        && rm->previous_score < best_score) {
+                    if (value_is_loss(rm->previous_score) && rm->previous_score < best_score) {
                         rm->score = rm->uci_score = rm->previous_score;
                         root_pv_copy(&rm->pv, &rm->previous_pv);
                         rm->inexact_lower = true;

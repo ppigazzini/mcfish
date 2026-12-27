@@ -109,7 +109,7 @@ static inline void root_move_unset_inexact(RootMove *rm) {
 // threshold belongs to the value model, and this type stays free of it
 // (upstream search.h:131).
 static inline bool root_move_is_exact_loss(const RootMove *rm, bool is_loss) {
-    return rm->score != -VALUE_INFINITE && is_loss && !root_move_is_inexact(rm);
+    return is_loss && !root_move_is_inexact(rm);
 }
 
 // Mirror upstream's per-ply Search::Stack. `pv` is null on every frame that did
