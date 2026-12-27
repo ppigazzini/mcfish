@@ -339,14 +339,16 @@ void nnue_affine_1(bool sparse,
 // measures ahead of the oracle. Bit-identity per body below; simd-scalar and the
 // oracle's own SSE build (which runs exactly these instructions) both pin it.
 
-// min(127, (clamp(x, -32768, 32767)^2) >> SHIFT), SHIFT > 16, over 32 lanes.
-//   - packs_epi32 saturates int32 -> int16: exactly the explicit [-32768, 32767] clamp.
+// Both activations read the same words, x saturated to int16 by packs_epi32.
+//   Squared, min(127, (w * w) >> (2 * SHIFT + 7)):
 //   - pmulhi(w, w) = (w*w) >> 16, exact: w*w <= 2^30 < 2^31 never overflows int32.
-//   - srli by SHIFT-16 on a value <= 2^14: (w*w >> 16) >> (SHIFT-16) == w*w >> SHIFT,
-//     floor-of-floor composes.
-//   - packs_epi16 saturates to [-128, 127]: every lane is in [0, 2^30 >> SHIFT], so
-//     this is exactly min(127, .).
-void nnue_sqr_clipped_relu_32(int shift, const int32_t in[32], uint8_t out[32]) {
+//   - srli by the rest of the shift on a value <= 2^14: floor-of-floor composes.
+//   - packs_epi16 saturates to [-128, 127]: every lane is non-negative, so this is
+//     exactly min(127, .).
+//   Clipped, clamp(x >> SHIFT, 0, 127):
+//   - the arithmetic shift and the saturating pack both keep the sign, so one byte max
+//     floors the two vectors. An x that saturated is past the 127 cap at SHIFT <= 8.
+void nnue_clipped_relus_32(int shift, const int32_t in[32], uint8_t sqr_out[32], uint8_t out[32]) {
     for (size_t i = 0; i < 32; i += 16) {
         const __m128i a = _mm_loadu_si128((const __m128i *) (const void *) (in + i));
         const __m128i b = _mm_loadu_si128((const __m128i *) (const void *) (in + i + 4));
@@ -354,27 +356,13 @@ void nnue_sqr_clipped_relu_32(int shift, const int32_t in[32], uint8_t out[32]) 
         const __m128i d = _mm_loadu_si128((const __m128i *) (const void *) (in + i + 12));
         const __m128i w0 = _mm_packs_epi32(a, b);
         const __m128i w1 = _mm_packs_epi32(c, d);
-        const __m128i h0 = _mm_srli_epi16(_mm_mulhi_epi16(w0, w0), shift - 16);
-        const __m128i h1 = _mm_srli_epi16(_mm_mulhi_epi16(w1, w1), shift - 16);
-        _mm_storeu_si128((__m128i *) (void *) (out + i), _mm_packs_epi16(h0, h1));
-    }
-}
-
-// clamp(x >> SHIFT, 0, 127) with an arithmetic shift, over 32 lanes.
-//   - packus_epi32 saturates int32 -> uint16 = clamp(x, 0, 65535): for x < 0 both give
-//     0 (arithmetic shift keeps the sign, then the max-with-0 floors it); for
-//     x > 65535 both saturate past the 127 cap regardless of SHIFT <= 9.
-//   - srli by SHIFT on the unsigned clamp equals the arithmetic shift on [0, 65535].
-//   - packs_epi16 saturates to 127: lanes are in [0, 65535 >> SHIFT].
-void nnue_clipped_relu_32(int shift, const int32_t in[32], uint8_t out[32]) {
-    for (size_t i = 0; i < 32; i += 16) {
-        const __m128i a = _mm_loadu_si128((const __m128i *) (const void *) (in + i));
-        const __m128i b = _mm_loadu_si128((const __m128i *) (const void *) (in + i + 4));
-        const __m128i c = _mm_loadu_si128((const __m128i *) (const void *) (in + i + 8));
-        const __m128i d = _mm_loadu_si128((const __m128i *) (const void *) (in + i + 12));
-        const __m128i h0 = _mm_srli_epi16(_mm_packus_epi32(a, b), shift);
-        const __m128i h1 = _mm_srli_epi16(_mm_packus_epi32(c, d), shift);
-        _mm_storeu_si128((__m128i *) (void *) (out + i), _mm_packs_epi16(h0, h1));
+        const __m128i s0 = _mm_srli_epi16(_mm_mulhi_epi16(w0, w0), 2 * shift + 7 - 16);
+        const __m128i s1 = _mm_srli_epi16(_mm_mulhi_epi16(w1, w1), 2 * shift + 7 - 16);
+        const __m128i h0 = _mm_srai_epi16(w0, shift);
+        const __m128i h1 = _mm_srai_epi16(w1, shift);
+        _mm_storeu_si128((__m128i *) (void *) (sqr_out + i), _mm_packs_epi16(s0, s1));
+        _mm_storeu_si128((__m128i *) (void *) (out + i),
+                         _mm_max_epi8(_mm_packs_epi16(h0, h1), _mm_setzero_si128()));
     }
 }
 
@@ -402,17 +390,10 @@ static inline void relu_store16(uint8_t *out, NnueV16i32 q) {
     #endif
 }
 
-void nnue_clipped_relu_32(int shift, const int32_t in[32], uint8_t out[32]) {
+// One loop an activation: a loop that computes both costs the avx512icl tier 0.4% of all
+// its instructions.
+void nnue_clipped_relus_32(int shift, const int32_t in[32], uint8_t sqr_out[32], uint8_t out[32]) {
     const NnueV16i32 zero = nnue_v16i32_splat(0);
-    const NnueV16i32 cap = nnue_v16i32_splat(127);
-    for (size_t i = 0; i < 32; i += RELU_VEC_WIDTH) {
-        const NnueV16i32 x = nnue_v16i32_load(in + i);
-        const NnueV16i32 q = nnue_v16i32_max(zero, nnue_v16i32_min(cap, nnue_v16i32_shr(x, shift)));
-        relu_store16(out + i, q);
-    }
-}
-
-void nnue_sqr_clipped_relu_32(int shift, const int32_t in[32], uint8_t out[32]) {
     const NnueV16i32 lo = nnue_v16i32_splat(-32768);
     const NnueV16i32 hi = nnue_v16i32_splat(32767);
     const NnueV16i32 cap = nnue_v16i32_splat(127);
@@ -420,7 +401,12 @@ void nnue_sqr_clipped_relu_32(int shift, const int32_t in[32], uint8_t out[32]) 
         const NnueV16i32 x = nnue_v16i32_load(in + i);
         const NnueV16i32 clamped = nnue_v16i32_max(lo, nnue_v16i32_min(hi, x));
         const NnueV16i32 q =
-          nnue_v16i32_min(cap, nnue_v16i32_shr(nnue_v16i32_mul(clamped, clamped), shift));
+          nnue_v16i32_min(cap, nnue_v16i32_shr(nnue_v16i32_mul(clamped, clamped), 2 * shift + 7));
+        relu_store16(sqr_out + i, q);
+    }
+    for (size_t i = 0; i < 32; i += RELU_VEC_WIDTH) {
+        const NnueV16i32 x = nnue_v16i32_load(in + i);
+        const NnueV16i32 q = nnue_v16i32_max(zero, nnue_v16i32_min(cap, nnue_v16i32_shr(x, shift)));
         relu_store16(out + i, q);
     }
 }

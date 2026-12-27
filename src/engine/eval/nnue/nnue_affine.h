@@ -60,17 +60,18 @@ void nnue_affine_1(bool sparse,
                    size_t input_len,
                    const uint64_t *nnz);
 
-// Compute upstream's ClippedReLU over 32 outputs: clamp(x >> SHIFT, 0, 127).
+// Compute upstream's two activations of one layer over 32 outputs, SqrClippedReLU into
+// SQR_OUT and ClippedReLU into OUT:
 //
-// `>>` on a negative value is an arithmetic shift, which C23 requires and which both
-// compilers' vector `>>` already do.
-void nnue_clipped_relu_32(int shift, const int32_t in[32], uint8_t out[32]);
-
-// Compute upstream's SqrClippedReLU over 32 outputs: min(127, (x*x) >> SHIFT).
+//   sqr_out[i] = min(127, (x * x) >> (2 * SHIFT + 7))
+//   out[i]     = clamp(x >> SHIFT, 0, 127)
 //
 // Clamping x into int16 range first is what keeps the square inside int32, and it is
 // exact rather than an approximation: any x outside int16 squares past the 127 cap
 // regardless. That is the property upstream's saturating `packs_epi32` relies on.
-void nnue_sqr_clipped_relu_32(int shift, const int32_t in[32], uint8_t out[32]);
+//
+// `>>` on a negative value is an arithmetic shift, which C23 requires and which both
+// compilers' vector `>>` already do.
+void nnue_clipped_relus_32(int shift, const int32_t in[32], uint8_t sqr_out[32], uint8_t out[32]);
 
 #endif  // MCFISH_NNUE_AFFINE_H

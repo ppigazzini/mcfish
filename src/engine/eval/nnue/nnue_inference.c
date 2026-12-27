@@ -47,21 +47,19 @@ propagate_bucket(LayerStack stack, const uint8_t *transformed, const NnueNnzBits
     alignas(CACHE_LINE_SIZE) int32_t fc0_out[32];
     nnue_affine_32(true, fc0_out, fc0_b, fc0_w, transformed, NNUE_TRANSFORMED_BYTES, *nnz);
 
-    // Build concat[128] = [ac_sqr_0(32) | ac_0(32) | ac_sqr_1(32) | ac_1(32)]. The four
-    // activations below write all 128 bytes before fc_1 reads [0,64) and fc_2 reads
-    // [0,128), so no zero-init is needed (each activation stores its full 32-byte range).
+    // Build concat[128] = [ac_sqr_0(32) | ac_0(32) | ac_sqr_1(32) | ac_1(32)]. The two
+    // calls below write all 128 bytes before fc_1 reads [0,64) and fc_2 reads
+    // [0,128), so no zero-init is needed (each call stores its full 64-byte range).
     // Aligned like upstream's propagate Buffer (nnue_architecture.h) so the SSSE3 dot
     // kernels may load it with aligned, foldable memory operands.
     alignas(CACHE_LINE_SIZE) uint8_t concat[128];
-    nnue_sqr_clipped_relu_32(21, fc0_out, concat + 0);
-    nnue_clipped_relu_32(7, fc0_out, concat + 32);
+    nnue_clipped_relus_32(7, fc0_out, concat + 0, concat + 32);
 
     // fc_1: affine 64 -> 32 over [ac_sqr_0 | ac_0].
     alignas(CACHE_LINE_SIZE) int32_t fc1_out[32];
     nnue_affine_32(false, fc1_out, fc1_b, fc1_w, concat, 64, *nnz);
 
-    nnue_sqr_clipped_relu_32(19, fc1_out, concat + 64);
-    nnue_clipped_relu_32(6, fc1_out, concat + 96);
+    nnue_clipped_relus_32(6, fc1_out, concat + 64, concat + 96);
 
     // fc_2: affine 128 -> 1 over the full concat.
     int32_t fc2_out[1];
@@ -96,14 +94,14 @@ static size_t bucket_of(const Position *pos) {
     // Files a..d.
     const Bitboard queen_side = 0x0F0F0F0F0F0F0F0FULL;
     const Bitboard pawns = pos->by_type[PAWN];
-    const size_t layout = pawns == 0                                              ? 2
-                        : (pawns & queen_side) != 0 && (pawns & ~queen_side) != 0 ? 0
-                                                                                  : 1;
+    const size_t layout =
+      (size_t) ((pawns & queen_side) == 0) + (size_t) ((pawns & ~queen_side) == 0);
 
+    // Drop one officer a side: a bit that remains means that side has two or more.
     const Bitboard officers = pieces(pos) & ~(pawns | pos->by_type[KING]);
-    const int white_officers = popcount_bb(officers & pos->by_color[WHITE]);
-    const int black_officers = popcount_bb(officers & pos->by_color[BLACK]);
-    const size_t many = (white_officers > black_officers ? white_officers : black_officers) >= 2;
+    const Bitboard white = officers & pos->by_color[WHITE];
+    const Bitboard black = officers & pos->by_color[BLACK];
+    const size_t many = ((white & (white - 1)) | (black & (black - 1))) != 0;
 
     return nnue_layer_stack_table()->index[((band * 4 + queens) * 3 + layout) * 2 + many];
 }

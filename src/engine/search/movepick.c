@@ -27,6 +27,12 @@ static constexpr int PieceValues[PIECE_NB] = {
     0, PAWN_V, KNIGHT_V, BISHOP_V, ROOK_V, QUEEN_V, 0, 0,
 };
 
+// Weigh a capture by 7 times the captured piece's value, multiplied here as below.
+static constexpr int CaptureWeights[PIECE_NB] = {
+    0, 7 * PAWN_V, 7 * KNIGHT_V, 7 * BISHOP_V, 7 * ROOK_V, 7 * QUEEN_V, 0, 0,
+    0, 7 * PAWN_V, 7 * KNIGHT_V, 7 * BISHOP_V, 7 * ROOK_V, 7 * QUEEN_V, 0, 0,
+};
+
 // Weigh a quiet's step out of, or into, the reach of a cheaper piece: 20 times the
 // mover's value, multiplied here so the scoring loop does not.
 static constexpr int LesserThreatWeights[PIECE_TYPE_NB] = {
@@ -128,7 +134,7 @@ static size_t score_list(const MovePicker *mp, int kind, ExtMove *out) {
         if (kind == KIND_CAPTURES) {
             value =
               *capture_entry(h, pc, to, (threats & square_bb(to)) != 0, type_of_piece(captured))
-              + 7 * PieceValues[captured];
+              + CaptureWeights[captured];
         } else if (kind == KIND_QUIETS) {
             const size_t hi = (size_t) pc * SQUARE_NB + (size_t) to;
 

@@ -224,15 +224,21 @@ static inline Bitboard xattacks_by(const Position *pos, PieceType pt, Color c, B
 void pos_compute_threats(const Position *pos) {
     const Color them = flip_color(pos->side_to_move);
     const Bitboard xocc = pieces(pos) ^ pieces_cp(pos, pos->side_to_move, KING);
+    const Bitboard pawns = xattacks_by(pos, PAWN, them, xocc);
+    const Bitboard knights = xattacks_by(pos, KNIGHT, them, xocc);
+    const Bitboard bishops = xattacks_by(pos, BISHOP, them, xocc);
+    const Bitboard rooks = xattacks_by(pos, ROOK, them, xocc);
+    const Bitboard queens = xattacks_by(pos, QUEEN, them, xocc);
+    const Bitboard king = attacks_bb(KING, king_square(pos, them), 0);
+
     Bitboard *const threats = pos->st->threats;
-    threats[PAWN] = xattacks_by(pos, PAWN, them, xocc);
-    threats[KNIGHT] = xattacks_by(pos, KNIGHT, them, xocc);
-    threats[BISHOP] = xattacks_by(pos, BISHOP, them, xocc);
-    threats[ROOK] = xattacks_by(pos, ROOK, them, xocc);
-    threats[QUEEN] = xattacks_by(pos, QUEEN, them, xocc);
-    threats[KING] = xattacks_by(pos, KING, them, xocc);
-    threats[ALL_PIECES] = threats[PAWN] | threats[KNIGHT] | threats[BISHOP] | threats[ROOK]
-                        | threats[QUEEN] | threats[KING];
+    threats[PAWN] = pawns;
+    threats[KNIGHT] = knights;
+    threats[BISHOP] = bishops;
+    threats[ROOK] = rooks;
+    threats[QUEEN] = queens;
+    threats[KING] = king;
+    threats[ALL_PIECES] = pawns | knights | bishops | rooks | queens | king;
 }
 
 static void set_extra_bitboards(Position *pos) {
