@@ -17,8 +17,8 @@
 void syzygy_option_install(void);
 
 // Re-scan the configured path, freeing and re-mapping the table files, and print
-// the load report -- what upstream's Engine::search_clear runs after clearing the
-// threads (engine.cpp:170, tbprobe.cpp:1558): the report fires on every init with
+// the load report -- what upstream's Engine::search_clear runs before clearing the
+// threads (engine.cpp:165, tbprobe.cpp:1558): the report fires on every init with
 // a usable path, so `ucinewgame` and `Clear Hash` print it exactly as `setoption`
 // does. Silent when no path is configured, matching upstream's early return.
 void syzygy_option_reinit(void);

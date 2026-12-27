@@ -164,6 +164,9 @@ extern TTCluster TTFallback[1];
 [[nodiscard]] bool tt_resize(size_t mb);
 void tt_free(void);
 
+// Return the table's size in MiB, 0 before the first tt_resize.
+size_t tt_size_mb(void);
+
 // Dispatch the clear's span jobs onto the pool's threads. Installed by the pool owner
 // (search_threads) whenever a worker set exists; every hook null reads as a one-thread
 // pool, so tt_clear zeroes the whole table on the calling thread — the correct serial

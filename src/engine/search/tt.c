@@ -46,6 +46,8 @@ bool tt_resize(size_t mb) {
     return true;
 }
 
+size_t tt_size_mb(void) { return TT.cluster_count * sizeof(TTCluster) / (1024 * 1024); }
+
 void tt_free(void) {
     if (TT.table != TTFallback)
         ArenaFree(TT.table);

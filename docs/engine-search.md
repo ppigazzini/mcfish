@@ -434,8 +434,8 @@ live in the search zone, as upstream keeps them in `search.cpp`. That is what st
 to get right — the update at `ss` credits a different ply from the one at `ss - 1`.
 
 The block is cleared on `ucinewgame`, as upstream clears it: `engine_new_game` in
-[`../src/shell/engine.c`](../src/shell/engine.c) calls `search_clear`, which
-reaches every worker's `worker_clear`. Clearing it per `go` would search a
+[`../src/shell/engine.c`](../src/shell/engine.c) calls `search_new_game`,
+which reaches every worker's `worker_clear` when a search ran since the last clear. Clearing it per `go` would search a
 different tree — the bench drives its whole position list behind one
 `ucinewgame`.
 

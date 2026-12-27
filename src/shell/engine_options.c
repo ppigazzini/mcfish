@@ -40,6 +40,8 @@ static char MessageBuf[256];
 // fatal the same failure was.
 static const char *on_hash(const UciOption *o) {
     const size_t mb = (size_t) strtoul(o->current_value, nullptr, 10);
+    if (!search_dirty() && tt_size_mb() == mb)
+        return nullptr;
     if (!tt_resize(mb)) {
         fprintf(stderr, "Failed to allocate %zuMB for transposition table.\n", mb);
         // Tear down through the same sequence as `quit` before exiting, exactly as
@@ -63,9 +65,8 @@ static const char *on_hash(const UciOption *o) {
 // (engine.cpp:172): the button and `ucinewgame` reach the same function.
 static const char *on_clear_hash(const UciOption *o) {
     (void) o;
-    tt_clear();
-    search_clear();
     syzygy_option_reinit();
+    search_new_game();
     return nullptr;
 }
 
@@ -108,7 +109,7 @@ static const char *thread_allocation_string(void) {
 // not wrong about either.
 static const char *on_threads(const UciOption *o) {
     const size_t n = (size_t) strtoul(o->current_value, nullptr, 10);
-    if (!search_set_threads(n)) {
+    if ((search_dirty() || search_threads() != n) && !search_set_threads(n)) {
         fprintf(stderr, "Failed to build %zu search thread(s).\n", n);
         // Tear down exactly as on_hash does, and for its reason: the sanitized binary
         // must leave this path leak-clean or the fuzz gate stops flagging real leaks.

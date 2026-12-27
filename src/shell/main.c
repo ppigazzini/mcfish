@@ -27,7 +27,7 @@ int main(int argc, char **argv) {
     // would hand the arena to the plain-malloc fallback and then free it through
     // page_free once engine_init rewires ArenaFree, corrupting the free. engine_init
     // calls it itself, right after the arena source, for the same reason
-    // search_clear is sequenced there (see the comment on that line).
+    // search_set_threads is sequenced there (see the comment on that line).
     uci_loop(argc, argv);
     search_shutdown();
     eval_nnue_shutdown();

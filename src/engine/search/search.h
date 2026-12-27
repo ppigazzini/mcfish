@@ -139,6 +139,16 @@ void search_stop(void);
 // and the engine searches a different tree than upstream.
 void search_clear(void);
 
+// Forget the game: clear the table and every worker, unless no search has run since they
+// were last cleared.
+void search_new_game(void);
+
+// Report whether a search has run since the table and the histories were last cleared,
+// and how many workers there are. With both a caller can tell when setting an option to
+// the value it already has would change nothing.
+bool search_dirty(void);
+size_t search_threads(void);
+
 // Rebuild the worker set at COUNT threads, replacing any current one. Return false on an
 // allocation failure or a refused spawn, which leaves the set EMPTY -- the next
 // `search_go` rebuilds a one-thread set rather than searching nothing.

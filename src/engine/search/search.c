@@ -81,12 +81,20 @@ static atomic_bool *pool_increase_depth(void) {
 
 void search_stop(void) { WorkerSet.set_stop(WorkerSet.ctx, true); }
 
+// Whether a search ran since the table and the histories were last cleared together
+// (upstream Engine::dirty).
+static bool Dirty = true;
+
+bool search_dirty(void) { return Dirty; }
+size_t search_threads(void) { return WorkerSet.count(WorkerSet.ctx); }
+
 // Forget the game with the old pool: upstream sizes the table again after every rebuild,
 // whatever the count, and sizing it clears it (Engine::resize_threads).
 bool search_set_threads(size_t count) {
     if (!WorkerSet.resize(WorkerSet.ctx, count))
         return false;
     tt_clear();
+    Dirty = false;
     return true;
 }
 bool search_set_numa_policy(const char *policy) {
@@ -102,6 +110,14 @@ bool search_set_numa_policy(const char *policy) {
 void search_clear(void) {
     if (search_worker_main() != nullptr)
         WorkerSet.clear(WorkerSet.ctx);
+}
+
+void search_new_game(void) {
+    if (!Dirty)
+        return;
+    tt_clear();
+    search_clear();
+    Dirty = false;
 }
 
 void search_shutdown(void) {
@@ -448,6 +464,7 @@ void search_go_start(Position *pos, const SearchLimits *limits) {
     // data race. A GUI must send `stop` before a second `go` on an unbounded search, or
     // this wait does not return; that is upstream's contract too.
     search_wait();
+    Dirty = true;
 
     install_seams();
 

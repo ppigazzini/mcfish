@@ -143,12 +143,11 @@ bool engine_play_move(const char *uci_move, const char **reason) {
 }
 
 void engine_new_game(void) {
-    tt_clear();
-    search_clear();
-    // Re-map the tablebase files after the clear, in upstream's order
-    // (Engine::search_clear, engine.cpp:170) -- the load report prints again on a
+    // Re-map the tablebase files before the clear, in upstream's order
+    // (Engine::search_clear, engine.cpp:161) -- the load report prints again on a
     // usable path, exactly as it does for setoption.
     syzygy_option_reinit();
+    search_new_game();
 
     // Do NOT reset the board here. `ucinewgame` clears the SEARCH state -- the table,
     // the histories, the tablebase mapping -- and upstream's Engine::search_clear
@@ -209,7 +208,7 @@ void engine_init(const char *argv0) {
     //
     // The arena pair is the one with teeth: the engine's fallback is an aligned,
     // zeroed malloc, so a block obtained before this line and released after it would
-    // be handed from one allocator to the other. `search_clear` below reaches
+    // be handed from one allocator to the other. `search_set_threads` below reaches
     // `shared_histories_create`, so registering any later than here is that bug.
     //
     // What this buys is the huge-page arena -- the transposition table, the history
@@ -245,10 +244,10 @@ void engine_init(const char *argv0) {
 
     engine_options_register();
 
-    // Clear the search state before the first command, as upstream does from the
-    // Engine constructor (engine.cpp:145): the histories are NOT zero when clear, so
-    // an engine that skips this searches a different tree until the first ucinewgame.
-    search_clear();
+    // Build the workers before the first command, as upstream does from the Engine
+    // constructor (engine.cpp:141). Creating a worker clears it, and the histories are
+    // NOT zero when clear.
+    (void) search_set_threads((size_t) engine_options_get_int("Threads"));
 
     // Point the search at the option table so MultiPV, Skill Level, UCI_Elo, Move
     // Overhead, nodestime, Ponder and UCI_ShowWDL are read where the handshake
