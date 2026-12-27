@@ -431,7 +431,7 @@ done
 # than reporting every step routed.
 for step in "${STEPS[@]}"; do
   [[ -z $step ]] && continue
-  cut -f1 "$all_rows" | grep -qxF -- "$step" \
+  grep -qxF -- "$step" < <(cut -f1 "$all_rows") \
     || fail "docs: ./build.sh '$step' is in no page's '## The gates' table"
 done
 
