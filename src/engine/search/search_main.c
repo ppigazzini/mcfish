@@ -128,6 +128,7 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
     ss->stat_score = 0;
     (ss + 2)->cutoff_cnt = 0;
     (ss + 1)->prior_nmp_fail_high = 0;
+    ss->eval_record = VALUE_NONE;
 
     // Step 4. Look up the transposition table.
     const Move excluded_move = ss->excluded_move;
@@ -184,6 +185,20 @@ __attribute__((always_inline)) static inline Value search_node_impl(SearchCtx *c
         depth += 1;
     if (prior_reduction >= 2 && depth >= 2 && static_eval_diff > 166)
         depth -= 1;
+
+    // Give one ply back to a reduced move whose static eval gain beats that of every
+    // reduced sibling before it. The moves of a singular search do not set the record.
+    if (prior_reduction >= 1 && !ss->in_check && !ss1->in_check
+        && ss1->excluded_move == MOVE_NONE) {
+        const Value gain = -static_eval_diff;
+
+        if (!value_is_valid(ss1->eval_record))
+            ss1->eval_record = gain;
+        else if (gain > ss1->eval_record) {
+            ss1->eval_record = gain;
+            depth += 1;
+        }
+    }
 
     // Step 6. Cut off early on the TT (non-PV). The outer test is what the
     // cutoff and the penalty BOTH require -- a non-PV node with no excluded

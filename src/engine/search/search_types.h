@@ -137,6 +137,8 @@ typedef struct {
     int32_t cutoff_cnt;
     int32_t reduction;
     int32_t prior_nmp_fail_high;
+    // The best static eval gain of a reduced move searched here, VALUE_NONE before one.
+    Value eval_record;
 } Stack;
 
 // Pad the stack with 7 frames below the root and 2 above MAX_PLY. `ss - 6` is
