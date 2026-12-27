@@ -599,11 +599,14 @@ static bool execute(char *line) {
         // appears, so it is spelled here and in speedtest.c's two echo lines.
         speedtest_run(args, &BenchRunner);
     } else if (strcmp(cmd, "export_net") == 0) {
-        // One token, as `is >> filename` reads (uci.cpp:160-168): a path with a space
-        // in it is cut at the space on both engines, and no argument at all means the
-        // default name.
-        const char *file = strtok(args, " \t\n");
-        engine_export_net(file);
+        // The path is the rest of the line without the blanks around it (uci.cpp:165-170),
+        // and no argument at all means the default name.
+        char *const file = args + strspn(args, " \t\r\n");
+        size_t len = strlen(file);
+        while (len != 0 && strchr(" \t\r\n", file[len - 1]) != nullptr)
+            --len;
+        file[len] = '\0';
+        engine_export_net(len != 0 ? file : nullptr);
     } else if (strcmp(cmd, "--help") == 0 || strcmp(cmd, "help") == 0
                || strcmp(cmd, "--license") == 0 || strcmp(cmd, "license") == 0) {
         cmd_help();
