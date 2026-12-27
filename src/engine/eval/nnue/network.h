@@ -17,6 +17,7 @@
 #define MCFISH_NETWORK_H
 
 #include "nnue_architecture.h"
+#include "nnue_inference.h"
 
 #include "../../board/position.h"
 
@@ -26,14 +27,6 @@
 // Name the default net (EvalFileDefaultName, evaluate.h), a build constant. A net
 // bump edits this one line.
 #define NETWORK_DEFAULT_EVAL_FILE_NAME "nn-f12a5c2e781c.nnue"
-
-// Report every stored bucket's score for the UCI `eval` breakdown, how many that is,
-// plus the bucket the position actually selects.
-typedef struct {
-    int32_t positional[NNUE_LAYER_STACKS];
-    size_t correct_bucket;
-    size_t layer_stacks;
-} NnueTraceOutput;
 
 // Carry the outcome of network_verify. MESSAGE is heap-allocated and may be nullptr
 // when the allocation failed; release it with network_free_message.
@@ -66,18 +59,8 @@ const char *network_export_embedded(const char *filename);
 void network_free_message(char *message);
 
 // ---- forward pass ------------------------------------------------------------
-//
-// ACCUMULATOR_STACK and REFRESH_CACHE are the accumulator port's own types. They
-// travel as void * so this header need not duplicate their definitions; pass the
-// same pointers straight through. The two nnue_inference_* symbols below are the
-// contract the feature-transformer / accumulator port implements.
 
-Value nnue_inference_evaluate(const Position *pos, void *accumulator_stack, void *refresh_cache);
-NnueTraceOutput
-nnue_inference_trace_evaluate(const Position *pos, void *accumulator_stack, void *refresh_cache);
-
-Value network_evaluate(const Position *pos, void *accumulator_stack, void *refresh_cache);
-NnueTraceOutput
-network_trace_evaluate(const Position *pos, void *accumulator_stack, void *refresh_cache);
+Value network_evaluate(const Position *pos, const NnueEvaluator *through);
+NnueTraceOutput network_trace_evaluate(const Position *pos, const NnueEvaluator *through);
 
 #endif  // MCFISH_NETWORK_H

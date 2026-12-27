@@ -3,6 +3,7 @@
 #include "engine_nnue.h"
 
 #include "../engine/eval/evaluate.h"
+#include "../platform/worker_pool.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -56,29 +57,28 @@ void engine_nnue_export(const char *filename) {
         EmitLine(eval_nnue_export(filename));
 }
 
+// Report where each NUMA node's copy of the net is, the lines upstream prints after the
+// net summary (Engine::verify_network). A node no thread is bound to has none.
+//
+// Upstream says `Shared memory.` where it maps the net for every process on the host.
+// mcfish has no such mapping, so its copies are `Local memory.`: the count and the shape
+// of the lines are upstream's, the word is this engine's own.
+static void report_copies(void) {
+    for (size_t node = 0; node < worker_pool_numa_node_count(); ++node) {
+        char line[80];
+        snprintf(line, sizeof line, "info string Network replica %zu: %s", node + 1,
+                 eval_net_is_on_node(node) ? "Local memory." : "No allocation.");
+        EmitLine(line);
+    }
+}
+
 // Refuse to run without a usable net, as upstream does (nnue/network.cpp:165-187,
 // reached from `go`, `perft` and `eval`). The message is upstream's five lines
 // verbatim, including the file name and the download URL.
 void engine_nnue_verify(void) {
     if (NetOk) {
-        // One line per network replica, which upstream emits from the same function
-        // right after the summary (engine.cpp:271-299) and mcfish did not emit at all
-        // -- so the pre-`go` announcement block was one line shorter here than in
-        // every other Stockfish, and a GUI parsing that block saw a short one.
-        //
-        // The COUNT and the SHAPE are upstream's. The STATUS is not, deliberately.
-        // Upstream reports how each replica is backed, and on this box it answers
-        // `Shared memory.` because it maps the net system-wide; mcfish holds ONE
-        // network in ordinary process memory and has no such mapping, so the true
-        // answer is `Local memory.` -- one of upstream's own four strings
-        // (No allocation. / Local memory. / Shared memory. / Unknown status.).
-        //
-        // Saying `Shared memory.` would match the byte by asserting something false
-        // about the allocation, and saying nothing -- which is what this did -- hides
-        // a real difference behind an absent line. The count stays 1 until the network
-        // registers for NUMA replication, which AGENTS.md still lists as open.
         if (EmitLine != nullptr)
-            EmitLine("info string Network replica 1: Local memory.");
+            report_copies();
         return;
     }
 

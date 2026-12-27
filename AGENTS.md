@@ -357,9 +357,8 @@ outside it is unwired, not deferred:
   one root. `worker_pool.c` is the driver; every piece of per-worker state that
   was a file-scope static now lives in the `SearchWorker` block, and the pool's
   totals reach the search only through `pool_source.h`, which answers with thread
-  0's own values at `Threads 1`. Still open: the NNUE network does not register
-  itself for NUMA replication, so a policy change re-partitions the threads without
-  re-replicating any weights, and no unit test constructs a `SearchWorker`. See
+  0's own values at `Threads 1`. Each node of a bound pool reads its own copy of the
+  net. See
   [docs/multithreading.md](docs/multithreading.md).
 - **The option model** — wired, and no longer a subset: the `uci` handshake
   advertises exactly upstream's option set, which the `golden` gate pins byte for

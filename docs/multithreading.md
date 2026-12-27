@@ -138,6 +138,9 @@ capture, continuation-correction and the tt-move counter; its node's
 `SharedHistories` bank owns the correction and pawn tables (sized by that node's
 thread count) and the continuation block.
 
+**The net is shared and read-only**, by every worker of one node. `w->eval_arena`
+names the copy it reads: the loaded net, or its node's own.
+
 Clearing the shared tables is **striped**: each worker takes
 `[i * n / total, (i + 1) * n / total)`. With one worker the slice is the whole
 table, which is why the single-threaded clear matches upstream whether or not the
@@ -253,18 +256,29 @@ avoid.
 Thread distribution keeps its fill ratio in **`float`**, as upstream does:
 a wider accumulator would move the ties and hand a different node to a thread.
 
+**Each node holds two things of its own, and both live as long as the pool**: its
+history bank, and its copy of the net. The first worker built on a node copies the
+net from its own bound thread (`nnue_weights_on_node`), so the pages land there.
+Node 0's copy replaces the loaded net, whose pages sit wherever the loader ran, so a
+pool on one node holds one net and a pool on two holds two.
+
+A pool copies the net when it is bound and `numa_config_requires_replication` says
+so: the config has several nodes, or one the user named. Any other pool reads the
+loaded net. The next `thread_pool_reconfigure` frees the copies with the history
+banks, so a resize of a bound pool copies again. A new `EvalFile` is written into the
+copies in place, and the workers keep their addresses.
+
+`Network replica N` reports one line per node of the config: `Local memory.`, or
+`No allocation.` where no thread is bound. Upstream also shares one net between
+processes through `shm`, and says `Shared memory.`; here each process has its own.
+
 ## What is missing, precisely
 
-- **The NNUE network is not registered for NUMA replication.** A
-  `NumaReplicationContext` is now constructed and `NumaPolicy` reaches it, but
-  nothing calls `numa_context_attach`, so the registry is empty and a policy
-  change re-partitions the threads without re-replicating any weights. On a
-  single-node host that is the whole of the difference; on a multi-node one every
-  worker reads the net from the node that loaded it.
-- **No test constructs a `SearchWorker`.** The pool churn test covers
-  `thread.c` / `thread_pool.c` / `thread_runtime.c`; the worker set, the shared
-  banks and the vote are covered only by `tsan-search` and by the multi-thread
-  runs, not by the unit suite.
+- **The vote has no unit test.** The suite churns the threads and builds a pool over
+  two nodes, worker by worker; `search_worker_best` is covered only by `tsan-search`
+  and by the multi-thread runs.
+- **No host with two nodes runs any gate.** The suite names two nodes of one CPU each,
+  so what a remote node costs is not measured.
 
 ## What the wiring commit decided
 

@@ -119,6 +119,10 @@ numa_config_distribute_threads(const NumaConfig *cfg, size_t num_threads, size_t
 // DEFAULT policy binds at all.
 bool numa_config_suggests_binding_threads(const NumaConfig *cfg, size_t num_threads);
 
+// Decide whether each node needs its own copy of what every thread reads. One node the
+// system chose does not: the loader ran on it. Upstream: requires_memory_replication.
+bool numa_config_requires_replication(const NumaConfig *cfg);
+
 // Confine the CALLING thread to node NODE's CPUs. Return false when NODE is out of range
 // or the host refuses; the thread then keeps its inherited affinity.
 [[nodiscard]] bool numa_config_bind_current_thread(const NumaConfig *cfg, size_t node);

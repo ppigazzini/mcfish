@@ -31,10 +31,11 @@
 // NNUE runtime state
 // ---------------------------------------------------------------------------
 
-// Own the two arenas ONE worker evaluates through. Only the feature-transformer blob
-// is shared, and it is read-only; everything here
-// is a running diff of one recursion's board and must never be shared between
-// workers.
+// Own the two arenas ONE worker evaluates through. Only the net is shared, and it is
+// read-only; everything here is a running diff of one recursion's board and must never
+// be shared between workers.
+//
+// `nnue.net` names the copy of the net this worker reads: the loaded one, or its NUMA node's.
 //
 // `acc_depth` counts the plies pushed above the root slot, so a push can never run
 // past the stack. The search's `ply >= MAX_PLY` guard already bounds it below
@@ -46,8 +47,7 @@
 // are per-arena for the same reason the stack is: two workers sharing one scratch
 // record would interleave their overflow plies.
 struct EvalArena {
-    NnueAccumulatorStack *acc_stack;
-    NnueRefreshCache *refresh_cache;
+    NnueEvaluator nnue;
     size_t acc_depth;
     DirtyPiece scratch_dp;
     DirtyThreats scratch_dts;
@@ -118,9 +118,10 @@ EvalArena *eval_arena_create(void) {
     if (arena == nullptr)
         return nullptr;
 
-    arena->acc_stack = alloc_arena(nnue_accumulator_stack_bytes());
-    arena->refresh_cache = alloc_arena(nnue_refresh_cache_bytes());
-    if (arena->acc_stack == nullptr || arena->refresh_cache == nullptr) {
+    arena->nnue.net = nnue_weights_loaded();
+    arena->nnue.stack = alloc_arena(nnue_accumulator_stack_bytes());
+    arena->nnue.cache = alloc_arena(nnue_refresh_cache_bytes());
+    if (arena->nnue.stack == nullptr || arena->nnue.cache == nullptr) {
         eval_arena_destroy(arena);
         return nullptr;
     }
@@ -130,10 +131,22 @@ EvalArena *eval_arena_create(void) {
 void eval_arena_destroy(EvalArena *arena) {
     if (arena == nullptr)
         return;
-    ArenaFree(arena->acc_stack);
-    ArenaFree(arena->refresh_cache);
+    ArenaFree(arena->nnue.stack);
+    ArenaFree(arena->nnue.cache);
     free(arena);
 }
+
+bool eval_arena_use_node(EvalArena *arena, size_t node) {
+    const NnueWeights *const net = nnue_weights_on_node(node);
+    if (net == nullptr)
+        return false;
+    arena->nnue.net = net;
+    return true;
+}
+
+bool eval_net_is_on_node(size_t node) { return nnue_weights_are_on_node(node); }
+
+void eval_net_drop_copies(void) { nnue_weights_drop_copies(); }
 
 EvalArena *eval_default_arena(void) {
     if (DefaultArena == nullptr)
@@ -187,6 +200,10 @@ bool eval_nnue_load(const char *root_directory, const char *evalfile_path) {
                  "NNUE network %s was not loaded; falling back to the classical placeholder "
                  "evaluation. Set the EvalFile option to the full path of the net.",
                  name_len == 0 ? NETWORK_DEFAULT_EVAL_FILE_NAME : evalfile_path);
+    } else if (!nnue_weights_refresh_copies()) {
+        snprintf(StatusMessage, sizeof StatusMessage,
+                 "NNUE evaluation is unavailable: a NUMA node's copy of the net could not be "
+                 "allocated, so the classical placeholder evaluation is active");
     } else {
         snprintf(StatusMessage, sizeof StatusMessage, "%s",
                  result.message == nullptr ? "NNUE evaluation using an unnamed network"
@@ -199,9 +216,7 @@ bool eval_nnue_load(const char *root_directory, const char *evalfile_path) {
     if (NetLoaded) {
         // Seed every refresh entry from the freshly loaded transformer biases, then
         // drop any accumulator state that describes the previous net.
-        const NnueFeatureTransformer *ft =
-          (const NnueFeatureTransformer *) (const void *) nnue_ft_ptr();
-        nnue_clear_refresh_cache(arena->refresh_cache, nnue_ft_biases(ft));
+        eval_arena_clear_refresh_cache(arena);
     }
     eval_acc_reset(arena);
 
@@ -225,22 +240,22 @@ void eval_arena_clear_refresh_cache(EvalArena *arena) {
         return;
 
     const NnueFeatureTransformer *const ft =
-      (const NnueFeatureTransformer *) (const void *) nnue_ft_ptr();
-    nnue_clear_refresh_cache(arena->refresh_cache, nnue_ft_biases(ft));
+      (const NnueFeatureTransformer *) (const void *) arena->nnue.net->ft;
+    nnue_clear_refresh_cache(arena->nnue.cache, nnue_ft_biases(ft));
 }
 
 void eval_acc_reset(EvalArena *arena) {
     if (arena == nullptr)
         return;
     arena->acc_depth = 0;
-    nnue_acc_stack_reset(arena->acc_stack);
+    nnue_acc_stack_reset(arena->nnue.stack);
 }
 
 void eval_acc_push(EvalArena *arena, const Position *pos, DirtyPiece **dp, DirtyThreats **dts) {
     if (arena->acc_depth + 2 <= (size_t) NNUE_MAX_STACK_SIZE) {
         const NnueStackPushOutput out = nnue_acc_stack_push(
-          arena->acc_stack, nnue_k32h3_blocks(pos->by_color[WHITE], pos->by_color[BLACK],
-                                              pos->by_type[ROOK], pos->by_type[QUEEN]));
+          arena->nnue.stack, nnue_k32h3_blocks(pos->by_color[WHITE], pos->by_color[BLACK],
+                                               pos->by_type[ROOK], pos->by_type[QUEEN]));
         ++arena->acc_depth;
         // Hand the arena slot straight to the make-move. The two record pairs are
         // byte-identical by contract (static_asserts above), which is what lets the
@@ -259,7 +274,7 @@ void eval_acc_push(EvalArena *arena, const Position *pos, DirtyPiece **dp, Dirty
 
 void eval_acc_pop(EvalArena *arena) {
     if (arena->acc_depth != 0) {
-        nnue_acc_stack_pop(arena->acc_stack);
+        nnue_acc_stack_pop(arena->nnue.stack);
         --arena->acc_depth;
     }
 }
@@ -407,7 +422,7 @@ static Value evaluate_classical(const Position *pos) {
 // ---------------------------------------------------------------------------
 
 Value evaluate_nnue(EvalArena *arena, const Position *pos) {
-    const Value nnue = network_evaluate(pos, arena->acc_stack, arena->refresh_cache);
+    const Value nnue = network_evaluate(pos, &arena->nnue);
     return nnue_scaled_value(pos, nnue);
 }
 
@@ -443,8 +458,7 @@ static int format_cp_aligned_dot(Value v, int material, char *buf, size_t n) {
 // Port of upstream `nnue/nnue_misc.cpp:59` trace and `evaluate.cpp:91` Eval::trace.
 static void trace_nnue(EvalArena *arena, const Position *pos, char *buf, int buf_len) {
     eval_acc_reset(arena);
-    const NnueTraceOutput trace =
-      network_trace_evaluate(pos, arena->acc_stack, arena->refresh_cache);
+    const NnueTraceOutput trace = network_trace_evaluate(pos, &arena->nnue);
     const int material = board_wdl_material(pos);
 
     // Two leading newlines: upstream `engine.cpp:331` prints one before the trace
@@ -467,7 +481,7 @@ static void trace_nnue(EvalArena *arena, const Position *pos, char *buf, int buf
         return;
 
     eval_acc_reset(arena);
-    const Value internal = network_evaluate(pos, arena->acc_stack, arena->refresh_cache);
+    const Value internal = network_evaluate(pos, &arena->nnue);
     const Value white_internal = pos->side_to_move == WHITE ? internal : (Value) -internal;
     const Value scaled = nnue_scaled_value(pos, internal);
     const Value white_scaled = pos->side_to_move == WHITE ? scaled : (Value) -scaled;

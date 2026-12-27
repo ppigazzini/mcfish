@@ -27,7 +27,8 @@ typedef struct {
     size_t thread_idx;
     size_t numa_thread_idx;
     size_t numa_total;
-    size_t numa_access_token;
+    size_t numa_node;
+    bool replicate_net;  // read the node's own copy of the net, not the loaded one
 } WorkerCtorInputs;
 
 // Allocate and build one worker, or return null. Thread 0 gets a SearchManager, the

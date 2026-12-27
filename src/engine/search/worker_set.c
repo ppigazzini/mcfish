@@ -56,11 +56,9 @@ static bool solo_resize(void *ctx, size_t count) {
     if (SoloBank == nullptr)
         return false;
 
-    const WorkerCtorInputs in = { .shared_history = SoloBank,
-                                  .thread_idx = 0,
-                                  .numa_thread_idx = 0,
-                                  .numa_total = 1,
-                                  .numa_access_token = 0 };
+    const WorkerCtorInputs in = {
+        .shared_history = SoloBank, .thread_idx = 0, .numa_thread_idx = 0, .numa_total = 1
+    };
     SoloWorker = worker_create(&in);
     if (SoloWorker == nullptr) {
         solo_release();

@@ -14,18 +14,19 @@ static_assert((int) NNUE_AFFINE_NNZ_WORD_COUNT == (int) NNUE_NNZ_WORD_COUNT,
 
 enum { CACHE_LINE_SIZE = 64 };
 
-// Bridge the inference layer to weight storage. nnue_weight_storage.c owns the bytes and
-// hands them out untyped (nnue_layer_ptr); inference wants them typed. The cast is sound
-// because the storage is allocated 64-byte aligned and the parser writes biases as native
-// int32_t and weights as int8_t in scrambled order — see nnue_parse.c.
-const int32_t *nnue_layer_biases(size_t bucket, size_t idx) {
-    const uint8_t *p = nnue_layer_ptr(bucket, idx, NNUE_LAYER_BIASES);
-    return (const int32_t *) (const void *) p;
+// Name one bucket's blocks by the address of its row, which is all an evaluation carries
+// across the transform.
+typedef uint8_t *const (*LayerStack)[NNUE_LAYER_PARTS];
+
+// Type a block nnue_weight_storage.c hands out untyped. The cast is sound because the
+// storage is allocated 64-byte aligned and the parser writes biases as native int32_t and
+// weights as int8_t in scrambled order — see nnue_parse.c.
+static const int32_t *layer_biases(LayerStack stack, size_t idx) {
+    return (const int32_t *) (const void *) stack[idx][NNUE_LAYER_BIASES];
 }
 
-const int8_t *nnue_layer_weights(size_t bucket, size_t idx) {
-    const uint8_t *p = nnue_layer_ptr(bucket, idx, NNUE_LAYER_WEIGHTS);
-    return (const int8_t *) (const void *) p;
+static const int8_t *layer_weights(LayerStack stack, size_t idx) {
+    return (const int8_t *) (const void *) stack[idx][NNUE_LAYER_WEIGHTS];
 }
 
 // Run one bucket's affine stack over the transformed features.
@@ -34,13 +35,13 @@ const int8_t *nnue_layer_weights(size_t bucket, size_t idx) {
 // WeightScaleBitsLocal = WeightScaleBits + 1 = 7, so SqrClippedReLU shifts by 2*7+7 = 21
 // and ClippedReLU by 7; fc_1 feeds WeightScaleBitsLocal = 6, so 2*6+7 = 19 and 6.
 static int32_t
-propagate_bucket(size_t bucket, const uint8_t *transformed, const NnueNnzBitset *nnz) {
-    const int32_t *fc0_b = nnue_layer_biases(bucket, 0);
-    const int8_t *fc0_w = nnue_layer_weights(bucket, 0);
-    const int32_t *fc1_b = nnue_layer_biases(bucket, 1);
-    const int8_t *fc1_w = nnue_layer_weights(bucket, 1);
-    const int32_t *fc2_b = nnue_layer_biases(bucket, 2);
-    const int8_t *fc2_w = nnue_layer_weights(bucket, 2);
+propagate_bucket(LayerStack stack, const uint8_t *transformed, const NnueNnzBitset *nnz) {
+    const int32_t *fc0_b = layer_biases(stack, 0);
+    const int8_t *fc0_w = layer_weights(stack, 0);
+    const int32_t *fc1_b = layer_biases(stack, 1);
+    const int8_t *fc1_w = layer_weights(stack, 1);
+    const int32_t *fc2_b = layer_biases(stack, 2);
+    const int8_t *fc2_w = layer_weights(stack, 2);
 
     // fc_0: affine 1024 -> 32, sparse over the transform's NNZ bitset.
     alignas(CACHE_LINE_SIZE) int32_t fc0_out[32];
@@ -109,29 +110,25 @@ static size_t bucket_of(const Position *pos) {
 
 // Bring the accumulator up to date and write the layer-0 input and its NNZ bitset.
 static void transform(const Position *pos,
-                      NnueAccumulatorStack *stack,
-                      NnueRefreshCache *cache,
+                      const NnueEvaluator *through,
                       uint8_t *transformed,
                       NnueNnzBitset *nnz) {
     const NnueFeatureTransformer *ft =
-      (const NnueFeatureTransformer *) (const void *) nnue_ft_ptr();
-    nnue_transform(stack, pos, ft, cache, (uint8_t) pos->side_to_move, transformed, nnz);
+      (const NnueFeatureTransformer *) (const void *) through->net->ft;
+    nnue_transform(through->stack, pos, ft, through->cache, (uint8_t) pos->side_to_move,
+                   transformed, nnz);
 }
 
-Value nnue_inference_evaluate(const Position *pos,
-                              NnueAccumulatorStack *stack,
-                              NnueRefreshCache *cache) {
+Value nnue_inference_evaluate(const Position *pos, const NnueEvaluator *through) {
     alignas(CACHE_LINE_SIZE) uint8_t transformed[NNUE_TRANSFORMED_BYTES];
     NnueNnzBitset nnz;
 
-    const size_t bucket = bucket_of(pos);
-    transform(pos, stack, cache, transformed, &nnz);
-    return (Value) propagate_bucket(bucket, transformed, &nnz);
+    const LayerStack layers = through->net->layers[bucket_of(pos)];
+    transform(pos, through, transformed, &nnz);
+    return (Value) propagate_bucket(layers, transformed, &nnz);
 }
 
-NnueTraceOutput nnue_inference_trace_evaluate(const Position *pos,
-                                              NnueAccumulatorStack *stack,
-                                              NnueRefreshCache *cache) {
+NnueTraceOutput nnue_inference_trace_evaluate(const Position *pos, const NnueEvaluator *through) {
     alignas(CACHE_LINE_SIZE) uint8_t transformed[NNUE_TRANSFORMED_BYTES];
     NnueNnzBitset nnz;
 
@@ -139,9 +136,10 @@ NnueTraceOutput nnue_inference_trace_evaluate(const Position *pos,
     output.correct_bucket = bucket_of(pos);
     output.layer_stacks = nnue_layer_stack_table()->stored;
 
-    transform(pos, stack, cache, transformed, &nnz);
+    transform(pos, through, transformed, &nnz);
     for (size_t bucket = 0; bucket < output.layer_stacks; bucket++)
-        output.positional[bucket] = propagate_bucket(bucket, transformed, &nnz);
+        output.positional[bucket] =
+          propagate_bucket(through->net->layers[bucket], transformed, &nnz);
 
     return output;
 }

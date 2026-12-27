@@ -36,12 +36,14 @@
 #include "../src/engine/search/timeman.h"
 #include "../src/engine/search/tt.h"
 #include "../src/engine/eval/nnue/simd.h"
+#include "../src/engine/search/worker_set.h"
 #include "../src/platform/numa.h"
 #include "../src/platform/syzygy/decode.h"
 #include "../src/platform/syzygy/encode.h"
 #include "../src/platform/syzygy/wdl.h"
 #include "../src/platform/memory.h"
 #include "../src/platform/thread_pool.h"
+#include "../src/platform/worker_pool.h"
 
 #include <pthread.h>
 #include <stdatomic.h>
@@ -1299,7 +1301,7 @@ static void test_nnue_parse_poison(void) {
 
     // Checksum every block the first parse produced: the FT arena plus every
     // per-(bucket, layer, part) affine block.
-    uint64_t sum_ft = fnv1a(nnue_ft_ptr(), NNUE_FT_TOTAL_BYTES);
+    uint64_t sum_ft = fnv1a(nnue_weights_loaded()->ft, NNUE_FT_TOTAL_BYTES);
     // Only the stacks the net stores are parsed; the rest of the raw range is never
     // allocated, so the walk stops at the stored count.
     const size_t stored = nnue_layer_stack_table()->stored;
@@ -1307,9 +1309,11 @@ static void test_nnue_parse_poison(void) {
     for (size_t bucket = 0; bucket < stored; ++bucket)
         for (size_t idx = 0; idx < NNUE_LAYERS_PER_STACK; ++idx) {
             sum_layer[bucket][idx][0] =
-              fnv1a(nnue_layer_ptr(bucket, idx, NNUE_LAYER_WEIGHTS), nnue_layer_weights_bytes(idx));
+              fnv1a(nnue_weights_loaded()->layers[bucket][idx][NNUE_LAYER_WEIGHTS],
+                    nnue_layer_weights_bytes(idx));
             sum_layer[bucket][idx][1] =
-              fnv1a(nnue_layer_ptr(bucket, idx, NNUE_LAYER_BIASES), nnue_layer_biases_bytes(idx));
+              fnv1a(nnue_weights_loaded()->layers[bucket][idx][NNUE_LAYER_BIASES],
+                    nnue_layer_biases_bytes(idx));
         }
 
     // Poison the whole arena, then force a re-parse over it. The storage
@@ -1333,18 +1337,18 @@ static void test_nnue_parse_poison(void) {
 
     // The parse is deterministic, so every block must come back byte-identical:
     // a byte the parse failed to write survives as 0xAA and breaks its checksum.
-    CHECK(fnv1a(nnue_ft_ptr(), NNUE_FT_TOTAL_BYTES) == sum_ft,
+    CHECK(fnv1a(nnue_weights_loaded()->ft, NNUE_FT_TOTAL_BYTES) == sum_ft,
           "FT arena differs after the poisoned re-parse");
     for (size_t bucket = 0; bucket < stored; ++bucket)
         for (size_t idx = 0; idx < NNUE_LAYERS_PER_STACK; ++idx) {
-            CHECK(
-              fnv1a(nnue_layer_ptr(bucket, idx, NNUE_LAYER_WEIGHTS), nnue_layer_weights_bytes(idx))
-                == sum_layer[bucket][idx][0],
-              "fc_%zu weights bucket %zu differ after the poisoned re-parse", idx, bucket);
-            CHECK(
-              fnv1a(nnue_layer_ptr(bucket, idx, NNUE_LAYER_BIASES), nnue_layer_biases_bytes(idx))
-                == sum_layer[bucket][idx][1],
-              "fc_%zu biases bucket %zu differ after the poisoned re-parse", idx, bucket);
+            CHECK(fnv1a(nnue_weights_loaded()->layers[bucket][idx][NNUE_LAYER_WEIGHTS],
+                        nnue_layer_weights_bytes(idx))
+                    == sum_layer[bucket][idx][0],
+                  "fc_%zu weights bucket %zu differ after the poisoned re-parse", idx, bucket);
+            CHECK(fnv1a(nnue_weights_loaded()->layers[bucket][idx][NNUE_LAYER_BIASES],
+                        nnue_layer_biases_bytes(idx))
+                    == sum_layer[bucket][idx][1],
+                  "fc_%zu biases bucket %zu differ after the poisoned re-parse", idx, bucket);
         }
 
     // And the evaluation itself must not move.
@@ -1354,6 +1358,58 @@ static void test_nnue_parse_poison(void) {
         CHECK(pos_set(&pos, fens[i], false, &st), "re-setup %zu", i);
         CHECK(evaluate(&pos) == before[i], "eval moved after the poisoned re-parse, fen %zu", i);
     }
+}
+
+// Compare two copies of the net block by block. Return the count of blocks that differ
+// or that only one side holds.
+static size_t weights_differ(const NnueWeights *a, const NnueWeights *b) {
+    size_t bad = memcmp(a->ft, b->ft, NNUE_FT_TOTAL_BYTES) != 0;
+    for (size_t bucket = 0; bucket < nnue_layer_stack_table()->stored; ++bucket)
+        for (size_t idx = 0; idx < NNUE_LAYERS_PER_STACK; ++idx)
+            for (size_t part = 0; part < NNUE_LAYER_PARTS; ++part) {
+                const uint8_t *const x = a->layers[bucket][idx][part];
+                const uint8_t *const y = b->layers[bucket][idx][part];
+                const size_t n = part == NNUE_LAYER_BIASES ? nnue_layer_biases_bytes(idx)
+                                                           : nnue_layer_weights_bytes(idx);
+                bad += x == nullptr || y == nullptr || memcmp(x, y, n) != 0;
+            }
+    return bad;
+}
+
+static void test_nnue_node_copies(void) {
+    banner("one copy of the net per numa node");
+
+    if (!eval_nnue_init() || !eval_nnue_load("resources/", nullptr)) {
+        printf("  SKIP: resources/%s not present; node copies not run\n",
+               eval_nnue_default_file_name());
+        return;
+    }
+
+    const NnueWeights *const loaded = nnue_weights_loaded();
+    const NnueWeights *const one = nnue_weights_on_node(1);
+    CHECK(one != nullptr && one != loaded && one->ft != loaded->ft, "node 1 has its own copy");
+    if (one == nullptr)
+        return;
+    CHECK(nnue_weights_on_node(1) == one, "a second call returns the same copy");
+    CHECK(weights_differ(one, loaded) == 0, "node 1's copy equals the loaded net");
+    CHECK(nnue_weights_are_on_node(0) && nnue_weights_are_on_node(1)
+            && !nnue_weights_are_on_node(2),
+          "nodes 0 and 1 hold the net, node 2 does not");
+
+    // Node 0's copy is the loaded net from here on, and the next load lands in it.
+    CHECK(nnue_weights_on_node(0) == loaded, "node 0's copy replaces the loaded net");
+    CHECK(weights_differ(one, loaded) == 0, "the replaced net holds the same weights");
+
+    // A reload rewrites node 1's copy at the addresses its workers hold.
+    const uint8_t *const ft = one->ft;
+    memset(one->ft, 0xAA, NNUE_FT_TOTAL_BYTES);
+    memset(one->layers[0][0][NNUE_LAYER_WEIGHTS], 0xAA, nnue_layer_weights_bytes(0));
+    CHECK(weights_differ(one, loaded) == 2, "both poisoned blocks are seen");
+    CHECK(eval_nnue_load("resources/", nullptr), "reload");
+    CHECK(one->ft == ft && weights_differ(one, loaded) == 0, "the copy follows the load");
+
+    nnue_weights_drop_copies();
+    CHECK(nnue_weights_are_on_node(0) && !nnue_weights_are_on_node(1), "only node 0's is left");
 }
 
 // ------------------------------------------------------------ numa topology
@@ -2333,6 +2389,53 @@ static void test_thread_pool(void) {
     CHECK(thread_pool_num_threads(&pool) == 0, "churn leaves the pool empty");
 }
 
+// Drive the engine's own pool over two nodes the policy names, one CPU each: the workers
+// built there must leave a copy of the net on both, and the next pool must free it.
+static void test_worker_pool_over_nodes(void) {
+    banner("worker pool over two numa nodes");
+
+    NumaConfig host;
+    CHECK(numa_config_from_system(&host, true), "read the host topology");
+    const bool two = numa_config_is_cpu_assigned(&host, 0) && numa_config_is_cpu_assigned(&host, 1);
+    numa_config_destroy(&host);
+    if (!two || !eval_nnue_available()) {
+        printf("  SKIP: needs CPUs 0 and 1 and a loaded net\n");
+        return;
+    }
+
+    const WorkerSetOps saved = WorkerSet;
+    worker_pool_install();
+    CHECK(!eval_net_is_on_node(1), "no pool yet, no copy on node 1");
+
+    CHECK(WorkerSet.set_numa_policy(WorkerSet.ctx, "0:1"), "two nodes of one CPU");
+    CHECK(WorkerSet.resize(WorkerSet.ctx, 3), "three workers over them");
+    CHECK(worker_pool_numa_node_count() == 2, "the pool runs on two nodes");
+    CHECK(eval_net_is_on_node(0) && eval_net_is_on_node(1), "each node holds the net");
+
+    // Node 0 takes workers 0 and 2, node 1 takes worker 1, and each worker counts its
+    // place on its own node: a history stripe is cut by it.
+    static const size_t place[3] = { 0, 0, 1 };
+    static const size_t total[3] = { 2, 1, 2 };
+    for (size_t i = 0; i < 3; ++i) {
+        const SearchWorker *const w = WorkerSet.at(WorkerSet.ctx, i);
+        CHECK(w->thread_idx == i && w->numa_thread_idx == place[i] && w->numa_total == total[i],
+              "worker %zu is %zu of %zu on its node", i, w->numa_thread_idx, w->numa_total);
+        CHECK((w->manager != nullptr) == (i == 0), "only worker 0 has a manager");
+    }
+    CHECK(WorkerSet.at(WorkerSet.ctx, 0)->hist.shared == WorkerSet.at(WorkerSet.ctx, 2)->hist.shared
+            && WorkerSet.at(WorkerSet.ctx, 0)->hist.shared
+                 != WorkerSet.at(WorkerSet.ctx, 1)->hist.shared,
+          "one history bank per node");
+
+    // `none` binds nothing, so its pool reads the loaded net.
+    CHECK(WorkerSet.set_numa_policy(WorkerSet.ctx, "none"), "bind nothing");
+    CHECK(WorkerSet.resize(WorkerSet.ctx, 1), "one worker");
+    CHECK(eval_net_is_on_node(0) && !eval_net_is_on_node(1), "node 1's copy went with its pool");
+
+    WorkerSet.shutdown(WorkerSet.ctx);
+    WorkerSet = saved;
+}
+
 // The mapping allocator's alloc/free round trip, and the count that says a block came
 // back.
 //
@@ -2437,10 +2540,12 @@ int main(void) {
     test_movepick_poison();
     test_nnue_layer_stack_table();
     test_nnue_parse_poison();
+    test_nnue_node_copies();
     test_syzygy_wdl_score_domain();
     test_numa_from_string();
     test_numa_config_shape();
     test_thread_pool();
+    test_worker_pool_over_nodes();
     test_page_allocator();
 
     // Release what the search allocated on first use, so the leak checker sees the

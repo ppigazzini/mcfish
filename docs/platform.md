@@ -177,10 +177,8 @@ translation unit from `numa.c`, which owns the topology model only), holds one
 config and a registry of replicated objects. **Replacing the config notifies
 every registered object to re-replicate**, and that notification is the whole
 point of the registry; skipping it is how a `NumaPolicy` change becomes a silent
-no-op. Nothing calls `numa_context_attach` today, though, so the registry is
-empty and the notification reaches nobody — the NNUE network is the object that
-should be in it. See [multithreading.md](multithreading.md) for what that
-costs.
+no-op. Nothing calls `numa_context_attach`: the copies of the net belong to the pool,
+which every policy change rebuilds. See [multithreading.md](multithreading.md).
 
 The topology is read from `/sys` rather than by linking libnuma, so the build keeps
 its no-dependencies property. It fails soft everywhere: no `/sys`, no nodes or a

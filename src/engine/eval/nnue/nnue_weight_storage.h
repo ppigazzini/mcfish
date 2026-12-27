@@ -25,6 +25,7 @@
 typedef enum : uint8_t {
     NNUE_LAYER_BIASES = 0,
     NNUE_LAYER_WEIGHTS = 1,
+    NNUE_LAYER_PARTS = 2,
 } NnueLayerPart;
 
 // ---- loaded-net identity -----------------------------------------------------
@@ -43,15 +44,39 @@ bool nnue_equal_current_name(const char *target, size_t target_len);
 // allocation fails; the caller must then reject the net rather than proceed.
 [[nodiscard]] uint8_t *nnue_ft_storage(size_t n);
 
-// Return the loaded feature transformer, or nullptr when no net is resident.
-const uint8_t *nnue_ft_ptr(void);
-
 // Return one affine layer's block, allocating N zeroed, 64-byte-aligned bytes on
 // first use. Return nullptr on a bad index or a failed allocation.
 [[nodiscard]] uint8_t *nnue_layer_storage(size_t bucket, size_t idx, NnueLayerPart part, size_t n);
 
-// Return one affine layer's block, or nullptr when it has never been loaded.
-const uint8_t *nnue_layer_ptr(size_t bucket, size_t idx, NnueLayerPart part);
+// Hold the addresses of one net in memory. A block no loaded net has filled is null.
+// `layers` comes first: an evaluation indexes it by bucket, and offset zero is one
+// instruction less.
+typedef struct {
+    uint8_t *layers[NNUE_LAYER_STACKS][NNUE_LAYERS_PER_STACK][NNUE_LAYER_PARTS];
+    uint8_t *ft;
+} NnueWeights;
+
+// Return the net the parse fills. The address holds for the life of the process, and
+// the blocks behind it change only while no search runs.
+const NnueWeights *nnue_weights_loaded(void);
+
+// Return NODE's own copy of the loaded net, made on the first call for the node, or
+// nullptr when it cannot be allocated. Call on a thread bound to NODE: the pages land
+// where they are first written.
+//
+// Node 0's copy replaces the loaded net, whose pages sit wherever the loader ran, so a
+// pool on one node still holds one net.
+[[nodiscard]] const NnueWeights *nnue_weights_on_node(size_t node);
+
+// Report whether NODE has the net in its own memory. The loaded one counts as node 0's.
+bool nnue_weights_are_on_node(size_t node);
+
+// Write the loaded net into every copy, keeping the addresses the workers hold. Return
+// false when a copy lacks a block the new net has and it cannot be allocated.
+[[nodiscard]] bool nnue_weights_refresh_copies(void);
+
+// Free every copy but node 0's, which is the loaded net. No worker may still hold one.
+void nnue_weights_drop_copies(void);
 
 // Hold the loaded net's layer-stack table (network.h layerStackFallback,
 // layerStackIndex, storedLayerStacks): STORED stacks are in the file, FALLBACK names
@@ -68,7 +93,7 @@ typedef struct {
 void nnue_set_layer_stack_table(const NnueLayerStackTable *table);
 const NnueLayerStackTable *nnue_layer_stack_table(void);
 
-// Release every block and forget the loaded-net identity. A subsequent load
+// Release every block, every copy included, and forget the loaded-net identity. A subsequent load
 // re-allocates.
 void nnue_weight_storage_free(void);
 

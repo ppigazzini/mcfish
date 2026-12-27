@@ -92,7 +92,6 @@ typedef struct SearchWorker {
     size_t thread_idx;
     size_t numa_thread_idx;
     size_t numa_total;
-    size_t numa_access_token;
 } SearchWorker;
 
 static inline bool worker_is_mainthread(const SearchWorker *w) { return w->thread_idx == 0; }

@@ -14,7 +14,8 @@ SearchWorker *worker_create(const WorkerCtorInputs *in) {
         return nullptr;
 
     w->eval_arena = eval_arena_create();
-    if (w->eval_arena == nullptr) {
+    if (w->eval_arena == nullptr
+        || (in->replicate_net && !eval_arena_use_node(w->eval_arena, in->numa_node))) {
         worker_destroy(w);
         return nullptr;
     }
@@ -34,7 +35,6 @@ SearchWorker *worker_create(const WorkerCtorInputs *in) {
     w->thread_idx = in->thread_idx;
     w->numa_thread_idx = in->numa_thread_idx;
     w->numa_total = in->numa_total;
-    w->numa_access_token = in->numa_access_token;
 
     worker_clear(w);
     return w;

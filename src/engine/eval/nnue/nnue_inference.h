@@ -1,8 +1,8 @@
 // Own the NNUE forward pass: the accumulator transform followed by the per-bucket affine
 // stack, for SFNNv18.
 //
-// The INVARIANT is that this module is pure compute. It reads the loaded weights and the
-// position, writes nothing but the caller's accumulator stack and refresh cache, and has
+// The INVARIANT is that this module is pure compute. It reads the weights it is handed and
+// the position, writes nothing but the caller's accumulator stack and refresh cache, and has
 // no file I/O — so the net loader and the evaluation can be ported and gated separately.
 //
 // The layer stack, per bucket: fc_0 (affine 1024 -> 32, sparse) -> {ac_sqr_0, ac_0} ->
@@ -21,6 +21,7 @@
 #include "../../board/position.h"
 #include "nnue_accumulator.h"
 #include "nnue_ft.h"
+#include "nnue_weight_storage.h"
 
 // NNUE_LAYER_STACKS / NNUE_LAYERS_PER_STACK come from nnue_architecture.h,
 // the single authority for the network dimensions.
@@ -31,32 +32,23 @@ typedef struct NnueTraceOutput {
     size_t layer_stacks;
 } NnueTraceOutput;
 
-// --- the weight-storage seam ------------------------------------------------------
-//
-// `nnue_weight_storage` hands its arenas out untyped; these two put the layer arrays back
-// into the types the forward pass reads them as. Both return nullptr until a net is
-// resident, and the forward pass does NOT check — a caller must have loaded a net before
-// evaluating.
+// Name what one worker evaluates through: the copy of the net it reads, and the stack and
+// cache it alone writes. It travels by address, so an evaluation passes one pointer.
+typedef struct NnueEvaluator {
+    const NnueWeights *net;
+    NnueAccumulatorStack *stack;
+    NnueRefreshCache *cache;
+} NnueEvaluator;
 
-// Return the int32 bias array of layer IDX in BUCKET's stack.
-const int32_t *nnue_layer_biases(size_t bucket, size_t idx);
-
-// Return the int8 weight array of layer IDX in BUCKET's stack, scrambled layout.
-const int8_t *nnue_layer_weights(size_t bucket, size_t idx);
-
-// ----------------------------------------------------------------------------------
+// Neither function checks that the net is there: a caller must have loaded one.
 
 // Evaluate POS through the bucket its piece count and queens select: the layer stack's
 // output, scaled down to internal units. The net carries no PSQT term beside it.
-Value nnue_inference_evaluate(const Position *pos,
-                              NnueAccumulatorStack *stack,
-                              NnueRefreshCache *cache);
+Value nnue_inference_evaluate(const Position *pos, const NnueEvaluator *through);
 
 // Evaluate POS through EVERY bucket, for the `eval` trace, and name the one the piece
 // count and queens would have selected. The transform does not depend on the bucket, so
 // it runs once.
-NnueTraceOutput nnue_inference_trace_evaluate(const Position *pos,
-                                              NnueAccumulatorStack *stack,
-                                              NnueRefreshCache *cache);
+NnueTraceOutput nnue_inference_trace_evaluate(const Position *pos, const NnueEvaluator *through);
 
 #endif  // MCFISH_NNUE_INFERENCE_H

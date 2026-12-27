@@ -37,6 +37,8 @@
 #ifndef MCFISH_WORKER_POOL_H
 #define MCFISH_WORKER_POOL_H
 
+#include <stddef.h>
+
 // Install this pool as the engine's worker set. Call once from the composition root,
 // before the first search; until then the engine runs on the one-worker set built into
 // `engine/search/worker_set.c`, which searches the same tree but cannot spawn a
@@ -47,6 +49,9 @@ void worker_pool_install(void);
 // NumaConfig::to_string. malloc'd; the caller frees. This is what `Available
 // processors` reports -- the installed config, not the process affinity mask.
 char *worker_pool_numa_config_string(void);
+
+// Count that topology's nodes.
+size_t worker_pool_numa_node_count(void);
 
 // Render the per-node thread split as upstream's thread_binding_information_as_string:
 // "placed/cpus" per node, joined by ':'. malloc'd; the caller frees. nullptr when nothing

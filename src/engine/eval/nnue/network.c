@@ -439,11 +439,10 @@ const char *network_export_embedded(const char *filename) {
 
 // ---- forward pass ------------------------------------------------------------
 
-Value network_evaluate(const Position *pos, void *accumulator_stack, void *refresh_cache) {
-    return nnue_inference_evaluate(pos, accumulator_stack, refresh_cache);
+Value network_evaluate(const Position *pos, const NnueEvaluator *through) {
+    return nnue_inference_evaluate(pos, through);
 }
 
-NnueTraceOutput
-network_trace_evaluate(const Position *pos, void *accumulator_stack, void *refresh_cache) {
-    return nnue_inference_trace_evaluate(pos, accumulator_stack, refresh_cache);
+NnueTraceOutput network_trace_evaluate(const Position *pos, const NnueEvaluator *through) {
+    return nnue_inference_trace_evaluate(pos, through);
 }

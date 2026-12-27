@@ -163,7 +163,7 @@ who broke it.
 | [engine-board.md](engine-board.md) | `src/engine/board/` | hot |
 | [engine-search.md](engine-search.md) | `src/engine/search/` | hot — the decomposition is where per-node work is tuned |
 | [engine-eval.md](engine-eval.md) | `src/engine/eval/` | hot — the classical fallback under NNUE is scaffolding awaiting deletion |
-| [multithreading.md](multithreading.md) | Lazy-SMP, the pool, per-worker state, NUMA | hot — NUMA net replication is still open |
+| [multithreading.md](multithreading.md) | Lazy-SMP, the pool, per-worker state, NUMA | hot — the vote has no unit test yet |
 | [tablebases.md](tablebases.md) | the Syzygy prober and its gates | warm — the prober is wired and gated; the open items are coverage, not code |
 | [platform.md](platform.md) | `src/platform/` | hot — the engine→platform edge moves as seams land |
 | [shell.md](shell.md) | `src/shell/` | hot — `engine.c` owns the session, `uci.c` the transport over it |

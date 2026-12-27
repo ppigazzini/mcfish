@@ -852,6 +852,10 @@ bool numa_config_distribute_threads(const NumaConfig *cfg, size_t num_threads, s
     return true;
 }
 
+bool numa_config_requires_replication(const NumaConfig *cfg) {
+    return cfg->custom_affinity || cfg->node_count > 1;
+}
+
 bool numa_config_suggests_binding_threads(const NumaConfig *cfg, size_t num_threads) {
     // A mismatch between the user's affinity and the OS's means binding is required to
     // keep threads on the correct processors.

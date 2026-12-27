@@ -693,7 +693,7 @@ before and after any change here, and treat a position that moves as a finding
 rather than as noise. [tooling-ci.md](tooling-ci.md) owns both instruments.
 
 The zone's remaining open items are owned elsewhere, because they are not properties
-of the node bodies: no unit test constructs a `SearchWorker`
+of the node bodies: no unit test votes over more than one worker
 ([multithreading.md](multithreading.md)), and the cursed-win branches are gated
 outside `parity` ([tablebases.md](tablebases.md)).
 

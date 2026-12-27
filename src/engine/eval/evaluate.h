@@ -31,8 +31,20 @@ typedef struct EvalArena EvalArena;
 
 // Allocate one arena, or null. The refresh cache is left unseeded; call
 // eval_arena_clear_refresh_cache once a net is resident.
+//
+// It reads the loaded net; eval_arena_use_node points it at a NUMA node's copy.
 [[nodiscard]] EvalArena *eval_arena_create(void);
 void eval_arena_destroy(EvalArena *arena);
+
+// Make ARENA read NODE's own copy of the net, which the first call for a node makes. Call
+// on a thread bound to NODE. Return false when the copy cannot be allocated.
+[[nodiscard]] bool eval_arena_use_node(EvalArena *arena, size_t node);
+
+// Report whether NODE has the net in its own memory. The loaded net counts as node 0's.
+bool eval_net_is_on_node(size_t node);
+
+// Free the nodes' copies, once every arena that reads one is gone.
+void eval_net_drop_copies(void);
 
 // Return the process-wide arena, allocating it on first use. It is what a caller with
 // no worker of its own evaluates through: the `eval` command, the trace, and any direct
@@ -87,8 +99,7 @@ bool eval_nnue_available(void);
 // refresh cache was seeded at and re-seeds when the two differ: a cache still holding
 // entries seeded from a PREVIOUS net makes the incremental refresh path produce wrong
 // accumulator values, and a forced full refresh cannot expose it because that path
-// bypasses the cache entirely. This is upstream's `ensure_network_replicated`
-// (search.h:328) with the replication reduced to the one net mcfish keeps.
+// bypasses the cache entirely.
 //
 // Starts at 0, which no seeded worker can hold, so a worker built before the first load
 // always re-seeds.

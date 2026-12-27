@@ -2,6 +2,7 @@
 
 #include "numa.h"
 #include "thread_pool.h"
+#include "../engine/eval/evaluate.h"
 #include "../engine/state/worker_construct.h"
 #include "../engine/search/pool_source.h"
 #include "../engine/search/tt.h"
@@ -27,6 +28,10 @@ static NumaPolicyMode Policy = NUMA_POLICY_AUTO;
 // caller then omits the whole suffix), and `auto` refuses to bind a single thread --
 // so this is not derivable from the policy alone.
 static bool BoundInEffect = false;
+
+// Whether each node reads its own copy of the net. A copy lives as long as the pool, as
+// the node's history bank does.
+static bool NetPerNode = false;
 
 // Hold one shared history bank per occupied NUMA node. `banks[i]` is null for a node with
 // no worker on it, which is every node but 0 on a single-node run.
@@ -59,6 +64,11 @@ char *worker_pool_numa_config_string(void) {
     return numa_config_to_string(numa_context_config(&Numa));
 }
 
+size_t worker_pool_numa_node_count(void) {
+    numa_ensure();
+    return numa_config_num_nodes(numa_context_config(&Numa));
+}
+
 static ThreadPool *pool_handle(void) {
     if (!PoolReady) {
         thread_pool_init(&Pool);
@@ -77,9 +87,12 @@ static void banks_free(void) {
     BankCount = 0;
 }
 
+// Free what the last pool's nodes held, its workers being gone: every history bank, and
+// every copy of the net but the loaded one.
 static void hook_clear_histories(void *ctx) {
     (void) ctx;
     banks_free();
+    eval_net_drop_copies();
 }
 
 // Insert one node's bank, sized for COUNT threads. COUNT arrives rounded up to a power of
@@ -127,11 +140,13 @@ static bool builder_build(void *ctx, size_t idx, Thread *thread) {
         .thread_idx = idx,
         .numa_thread_idx = PerNodePlaced[node]++,
         .numa_total = PerNodeTotal[node] != 0 ? PerNodeTotal[node] : 1,
-        .numa_access_token = node,
+        .numa_node = node,
+        .replicate_net = NetPerNode,
     };
 
     // Build ON this thread: the pool has already bound it, so the block -- megabytes of
-    // history tables -- is first-touched on the node that will read it.
+    // history tables -- and the node's copy of the net are first-touched on the node that
+    // will read them.
     SearchWorker *const w = worker_create(&in);
     if (w == nullptr)
         return false;
@@ -266,6 +281,7 @@ static bool pool_resize_impl(void *ctx, size_t count) {
     }
 
     BoundInEffect = do_bind;
+    NetPerNode = do_bind && numa_config_requires_replication(numa_context_config(&Numa));
     if (do_bind)
         (void) numa_distribute_threads_among_nodes(&Numa, count, NodeOfThread);
     for (size_t i = 0; i < count; ++i) {
@@ -317,7 +333,7 @@ static void pool_shutdown_impl(void *ctx) {
         thread_pool_clear(&Pool);
         PoolReady = false;
     }
-    banks_free();
+    hook_clear_histories(nullptr);
     if (NumaReady) {
         numa_context_destroy(&Numa);
         NumaReady = false;
