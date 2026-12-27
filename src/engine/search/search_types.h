@@ -301,7 +301,7 @@ typedef struct {
     bool *stop_on_ponderhit;
     atomic_bool *ponder;
     atomic_bool *increase_depth;
-    int32_t iter_value[4];
+    int32_t iter_value[4];  // the last four scores; the last search's before there are four
     double previous_time_reduction;
     double skill_level;
 
@@ -317,7 +317,6 @@ typedef struct {
     TimePoint limits_npmsec;  // 0 unless search_tm_init converted the clock to nodes
     int32_t limits_depth;
     int32_t limits_mate;
-    int32_t best_previous_score;
     int32_t best_previous_average_score;
 
     bool is_main;

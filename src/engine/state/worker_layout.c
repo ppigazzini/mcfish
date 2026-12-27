@@ -12,8 +12,7 @@ void search_manager_clear(SearchManager *sm) {
     sm->original_time_adjust = -1.0;
     sm->previous_time_reduction = 0.85;
 
-    // VALUE_INFINITE is upstream's "no previous score" for both.
-    sm->best_previous_score = VALUE_INFINITE;
+    // VALUE_INFINITE is upstream's "no previous score".
     sm->best_previous_average_score = VALUE_INFINITE;
 
     memset(sm->iter_value, 0, sizeof sm->iter_value);

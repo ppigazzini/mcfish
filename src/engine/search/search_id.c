@@ -223,12 +223,6 @@ bool iterative_deepening(SearchCtx *ctx, SearchIdState *id) {
     double tot_best_move_changes = 0.0;
     size_t iter_idx = 0;
 
-    if (main_thread) {
-        const int32_t fv = id->best_previous_score == VALUE_INFINITE ? 0 : id->best_previous_score;
-        for (size_t k = 0; k < 4; ++k)
-            id->iter_value[k] = fv;
-    }
-
     size_t multi_pv = id->multipv_option;
     if (id->skill_enabled && multi_pv < 4)
         multi_pv = 4;

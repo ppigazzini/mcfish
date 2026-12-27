@@ -408,7 +408,8 @@ static void run_main_search(void *unused) {
     // aspiration window and its falling-eval term from it. Upstream assigns these
     // in the driver, after the depth loop returns (search.cpp:245-246) -- which is
     // why iterative_deepening only ever reads them.
-    sm->best_previous_score = best->ctx.root_moves[0].score;
+    for (size_t i = 0; i < 4; ++i)
+        sm->iter_value[i] = best->ctx.root_moves[0].score;
     sm->best_previous_average_score = best->ctx.root_moves[0].average_score;
     sm->previous_time_reduction = Session.id.previous_time_reduction;
 
@@ -610,7 +611,7 @@ void search_go_start(Position *pos, const SearchLimits *limits) {
     Session.id.threads_size = threads;
 
     // Seed the per-game manager scalars search_id_state_init leaves at zero.
-    Session.id.best_previous_score = sm->best_previous_score;
+    memcpy(Session.id.iter_value, sm->iter_value, sizeof Session.id.iter_value);
     Session.id.best_previous_average_score = sm->best_previous_average_score;
     Session.id.previous_time_reduction = sm->previous_time_reduction;
 

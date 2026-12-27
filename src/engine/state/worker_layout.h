@@ -51,7 +51,6 @@ typedef struct {
     AtomicBool ponder;
     int32_t iter_value[4];
     double previous_time_reduction;
-    Value best_previous_score;
     Value best_previous_average_score;
     bool stop_on_ponderhit;
 } SearchManager;
